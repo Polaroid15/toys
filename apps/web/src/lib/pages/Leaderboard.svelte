@@ -6,14 +6,22 @@
 
   let board = $state<LeaderboardResponse | null>(null);
   let error = $state("");
+  let period: "day" | "all" = $state("all");
+  let loading = $state(false);
 
-  onMount(async () => {
+  async function load(p: "day" | "all") {
+    loading = true;
+    error = "";
     try {
-      board = await fetchLeaderboard();
+      board = await fetchLeaderboard(p);
     } catch (err) {
       error = err instanceof Error ? err.message : "failed";
+    } finally {
+      loading = false;
     }
-  });
+  }
+
+  onMount(() => load(period));
 
   const MEDALS: Record<number, string> = { 1: "I", 2: "II", 3: "III" };
 </script>
