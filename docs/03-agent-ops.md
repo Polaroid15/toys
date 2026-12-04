@@ -83,6 +83,21 @@ Automations (cron) в ZCode. Три контура:
 версии (drain старых, чтобы не осталось выполняющихся workflow на старом
 коде) → api → переключение Caddy.
 
+### Перезапуск игровых циклов после обновления workflow-кода (кейс 3.10)
+
+Старые `game-loop-*` воркфлоу продолжают исполнять свою историю — новый код
+к ним не применяется. Правила:
+
+- `workflow cancel` может не завершить цикл, пока жив дочерний раунд —
+  использовать **`terminate`**: `temporal workflow terminate --address
+  temporal:7233 --query "WorkflowId STARTS_WITH 'game-loop'" --yes`
+- затем `docker compose restart worker` — bootstrap пересоздаст циклы
+  с новым кодом. Данные раундов в Postgres не теряются.
+- Признак нового кода: волны `botWave` в логах worker.
+- **Chaos-тест (проведён, 3.10):** `docker compose kill worker` во время
+  активного раунда → пульс фиксирует зависание → рестарт воркера →
+  Temporal возобновляет раунд с места остановки → финиширует штатно.
+
 ## CI/CD (GitHub Actions)
 
 - **PR:** `tsc --noEmit` + Biome + Vitest (unit) + Testcontainers (pg, redis)
