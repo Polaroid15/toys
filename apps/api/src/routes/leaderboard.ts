@@ -1,10 +1,10 @@
 import { rankLeaderboard } from "@toys/game-core";
 import { LEADERBOARD_MIN_POINTS_DEFAULT, LeaderboardResponse } from "@toys/shared";
-import { z } from "zod";
 import type { Db } from "@toys/store";
 import { customers, pointsEntries } from "@toys/store";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
+import { z } from "zod";
 import { requireAuth } from "../auth.js";
 
 export function registerLeaderboardRoutes(app: FastifyInstance, db: Db): void {
@@ -14,7 +14,11 @@ export function registerLeaderboardRoutes(app: FastifyInstance, db: Db): void {
     async (req): Promise<LeaderboardResponse> => {
       const customerId = req.customer?.customerId as string;
       const minPoints = LEADERBOARD_MIN_POINTS_DEFAULT; // Этап 3: из FeatureFlag
-      const period = z.enum(["day", "all"]).default("all").catch("all").parse((req.query as { period?: string }).period);
+      const period = z
+        .enum(["day", "all"])
+        .default("all")
+        .catch("all")
+        .parse((req.query as { period?: string }).period);
       const periodStart = period === "day" ? new Date(new Date().toISOString().slice(0, 10)) : null;
 
       const rows = await db

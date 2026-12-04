@@ -48,6 +48,9 @@
   type Flag = { code: string; isEnabled: boolean; payload: unknown; requiredEventCode: string | null };
   type RoundRow = { id: number; gameId: string; state: string; currentIteration: number; workflowId: string | null };
 
+  type StatRow = { day: string; dau: number; newPlayers: number; choicesCount: number; starsIn: number; starsOut: number };
+  let stats: StatRow[] | null = $state(null);
+
   let events: SeasonalEvent[] | null = $state(null);
   let flags: Flag[] | null = $state(null);
   let rounds: RoundRow[] | null = $state(null);
@@ -107,6 +110,7 @@
     events = (await api<{ events: SeasonalEvent[] }>("/admin/events")).events;
     flags = (await api<{ flags: Flag[] }>("/admin/flags")).flags;
     rounds = (await api<{ rounds: RoundRow[] }>("/admin/rounds?limit=15")).rounds;
+    stats = (await api<{ days: StatRow[] }>("/admin/stats?days=14")).days;
     const gift = flags.find((f) => f.code === "gift");
     if (gift) {
       const payload = (gift.payload ?? {}) as { amount?: number };
@@ -169,6 +173,17 @@
       }),
     });
     await loadAll();
+  }
+
+  function downloadCsv() {
+    if (!stats) return;
+    const header = "day,dau,new_players,choices_count,stars_in,stars_out";
+    const body = stats.map((r) => `${r.day},${r.dau},${r.newPlayers},${r.choicesCount},${r.starsIn},${r.starsOut}`).join("\n");
+    const blob = new Blob([`${header}\n${body}`], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "toys-stats.csv";
+    a.click();
   }
 
   async function adjustBalance() {
@@ -416,6 +431,39 @@
             + Ивент (тема «Новый год»)
           </button>
         </div>
+      </section>
+
+      <section>
+        <h2 class="mb-3 text-lg font-medium">
+          Статистика (14 дней)
+          <button type="button" class="ml-2 rounded-full bg-surface-raised px-3 py-1 text-xs text-text-dim" onclick={downloadCsv}>
+            CSV
+          </button>
+        </h2>
+        {#if stats && stats.length > 0}
+          <div class="mb-2 flex text-xs text-text-dim">
+            <span class="w-24">день</span>
+            <span class="w-16">DAU</span>
+            <span class="w-20">новые</span>
+            <span class="w-24">выборы</span>
+            <span class="w-24">звёзды в</span>
+            <span class="w-24">звёзды из</span>
+          </div>
+          {#each stats as row (row.day)}
+            <div class="mb-1 flex items-center text-xs">
+              <span class="w-24 font-mono">{row.day.slice(5)}</span>
+              <span class="w-16">{row.dau}</span>
+              <span class="w-20">{row.newPlayers}</span>
+              <span class="w-24">{row.choicesCount}</span>
+              <div class="w-24">
+                <div class="h-1.5 rounded-full bg-brand" style="width: {Math.min(100, (row.starsIn / Math.max(...stats.map((x) => x.starsIn), 1)) * 100)}%" />
+              </div>
+              <span class="w-24">{row.starsIn} / {row.starsOut}</span>
+            </div>
+          {/each}
+        {:else}
+          <p class="text-xs text-text-dim">Данные появятся после первых суток работы (rollup в 00:10 UTC).</p>
+        {/if}
       </section>
 
       <section>

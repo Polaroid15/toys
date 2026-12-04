@@ -1,9 +1,8 @@
+import { randomBytes } from "node:crypto";
 import type { MeResponse } from "@toys/shared";
 import type { Db } from "@toys/store";
 import { choices, customers, getBalance, pointsEntries } from "@toys/store";
-import { and, countDistinct, eq, max, sql } from "drizzle-orm";
-import { randomBytes } from "node:crypto";
-import { isNull } from "drizzle-orm";
+import { and, countDistinct, eq, isNull, max, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth.js";
@@ -18,7 +17,11 @@ export function registerMeRoutes(app: FastifyInstance, db: Db): void {
 
     const [customer, balance, pointsRows, playRows, bestWinRows] = await Promise.all([
       db
-        .select({ tg: customers.telegramUserId, username: customers.username, referralCode: customers.referralCode })
+        .select({
+          tg: customers.telegramUserId,
+          username: customers.username,
+          referralCode: customers.referralCode,
+        })
         .from(customers)
         .where(eq(customers.id, customerId))
         .limit(1),

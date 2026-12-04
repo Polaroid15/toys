@@ -30,9 +30,15 @@ describe.skipIf(!dockerAvailable)("Wallet (ledger)", () => {
     const { createDb: create } = await import("./client.js");
     const handle = create(container.getConnectionUri());
     db = handle.db;
-    const migrationPath = fileURLToPath(new URL("../drizzle/0000_init.sql", import.meta.url));
-    const sql = readFileSync(migrationPath, "utf8");
-    await db.execute(sql as never);
+    // все миграции по порядку
+    const migrationsDir = fileURLToPath(new URL("../drizzle/", import.meta.url));
+    const journal = JSON.parse(readFileSync(`${migrationsDir}/meta/_journal.json`, "utf8")) as {
+      entries: { tag: string }[];
+    };
+    for (const entry of journal.entries) {
+      const sql = readFileSync(`${migrationsDir}${entry.tag}.sql`, "utf8");
+      await db.execute(sql as never);
+    }
     teardown = async () => {
       await handle.pool.end();
       await container.stop();

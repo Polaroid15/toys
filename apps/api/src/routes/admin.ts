@@ -12,6 +12,7 @@ import {
   games,
   inTransaction,
   mascots,
+  metricDaily,
   rounds,
   seasonalEvents,
 } from "@toys/store";
@@ -192,11 +193,32 @@ export function registerAdminRoutes(
     return { entries: rows };
   });
 
-  app.post("/admin/broadcast", { preHandler: requireAdmin }, async (req, reply) => {
+  app.post("/admin/broadcast", { preHandler: requireAdmin }, async (req) => {
     const body = z.object({ text: z.string().min(1).max(3500) }).parse(req.body);
     const res = await broadcastMessage(db, body.text);
     await audit(db, req, "broadcast", { text: body.text, ...res });
     return res;
+  });
+
+  app.get("/admin/stats", { preHandler: requireAdmin }, async (req) => {
+    const days = z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(90)
+      .default(14)
+      .parse((req.query as { days?: string }).days);
+    const rows = await db.select().from(metricDaily).orderBy(desc(metricDaily.day)).limit(days);
+    return {
+      days: rows.map((r) => ({
+        day: r.day,
+        dau: r.dau,
+        newPlayers: r.newPlayers,
+        choicesCount: r.choicesCount,
+        starsIn: Number(r.starsIn),
+        starsOut: Number(r.starsOut),
+      })),
+    };
   });
 
   // ---------- Боты-наполнители ----------

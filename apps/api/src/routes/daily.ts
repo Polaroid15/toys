@@ -1,9 +1,8 @@
-import { desc, eq } from "drizzle-orm";
-import { z } from "zod";
-import type { FastifyInstance } from "fastify";
-import { customerDailyRewards, featureFlags } from "@toys/store";
 import type { Db } from "@toys/store";
-import { credit, getBalance, inTransaction } from "@toys/store";
+import { credit, customerDailyRewards, featureFlags, inTransaction } from "@toys/store";
+import { desc, eq } from "drizzle-orm";
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
 import { requireAuth } from "../auth.js";
 import { publishBalanceEvent } from "../choices.js";
 
@@ -22,7 +21,11 @@ function yesterdayUtc(): string {
 }
 
 async function ladderOf(db: Db): Promise<number[]> {
-  const rows = await db.select().from(featureFlags).where(eq(featureFlags.code, "daily_rewards")).limit(1);
+  const rows = await db
+    .select()
+    .from(featureFlags)
+    .where(eq(featureFlags.code, "daily_rewards"))
+    .limit(1);
   const flag = rows[0];
   if (!flag?.isEnabled) {
     return [];
@@ -62,7 +65,9 @@ export function registerDailyRoutes(app: FastifyInstance, db: Db): void {
     const customerId = req.customer?.customerId as string;
     const ladder = await ladderOf(db);
     if (ladder.length === 0) {
-      return reply.code(409).send({ code: "feature_inactive", message: "награды сейчас недоступны" });
+      return reply
+        .code(409)
+        .send({ code: "feature_inactive", message: "награды сейчас недоступны" });
     }
     const today = todayUtc();
     const claims = await db
@@ -73,7 +78,9 @@ export function registerDailyRoutes(app: FastifyInstance, db: Db): void {
       .limit(1);
     const last = claims[0];
     if (last?.claimedDay === today) {
-      return reply.code(409).send({ code: "already_claimed", message: "награда за сегодня уже получена" });
+      return reply
+        .code(409)
+        .send({ code: "already_claimed", message: "награда за сегодня уже получена" });
     }
     const streak = last && last.claimedDay === yesterdayUtc() ? last.streak + 1 : 1;
     const amount = ladder[(streak - 1) % ladder.length] ?? ladder[0] ?? 1;
@@ -95,7 +102,9 @@ export function registerDailyRoutes(app: FastifyInstance, db: Db): void {
     });
 
     if (!result.claimed) {
-      return reply.code(409).send({ code: "already_claimed", message: "награда за сегодня уже получена" });
+      return reply
+        .code(409)
+        .send({ code: "already_claimed", message: "награда за сегодня уже получена" });
     }
     await publishBalanceEvent(customerId, result.balance);
     return { amount: result.amount, streak: result.streak, balance: result.balance };

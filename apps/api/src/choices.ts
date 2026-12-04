@@ -3,8 +3,8 @@ import { REDIS_EVENTS_CHANNEL, RoundConfigSchema } from "@toys/shared";
 import type { Db } from "@toys/store";
 import {
   choices,
-  customers,
   credit,
+  customers,
   debit,
   featureFlags,
   games,
@@ -198,7 +198,11 @@ export async function makeChoice(
 /** Награда пригласившему за первый выбор приглашённого (один раз, флаг referral). */
 async function maybeReferralBonus(db: Db, customerId: string): Promise<void> {
   const customerRow = (
-    await db.select({ referredBy: customers.referredBy }).from(customers).where(eq(customers.id, customerId)).limit(1)
+    await db
+      .select({ referredBy: customers.referredBy })
+      .from(customers)
+      .where(eq(customers.id, customerId))
+      .limit(1)
   )[0];
   if (!customerRow?.referredBy) {
     return;
@@ -230,7 +234,10 @@ async function maybeReferralBonus(db: Db, customerId: string): Promise<void> {
       sourceId: { referred: customerId },
     });
   });
-  await publishBalanceEvent(customerRow.referredBy, Number(await getBalance(db, customerRow.referredBy)));
+  await publishBalanceEvent(
+    customerRow.referredBy,
+    Number(await getBalance(db, customerRow.referredBy)),
+  );
 }
 
 /** Баланс по customerId (для сокет-уровня). */

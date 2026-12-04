@@ -1,11 +1,11 @@
-import { eq } from "drizzle-orm";
-import type { FastifyInstance } from "fastify";
-import { z } from "zod";
 import type { Client } from "@temporalio/client";
 import type { Db } from "@toys/store";
 import { customers } from "@toys/store";
-import { env } from "./env.js";
+import { eq } from "drizzle-orm";
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
 import { requireAuth } from "./auth.js";
+import { env } from "./env.js";
 
 /**
  * Telegram-бот (docs/04, 3.7): пополнение звёзд (Stars-инвойсы),
@@ -19,7 +19,10 @@ export function botAvailable(): boolean {
   return Boolean(env.TELEGRAM_BOT_TOKEN);
 }
 
-async function tgCall(method: string, body?: unknown): Promise<{ ok: boolean; result?: unknown; description?: string }> {
+async function tgCall(
+  method: string,
+  body?: unknown,
+): Promise<{ ok: boolean; result?: unknown; description?: string }> {
   const res = await fetch(`${API}${env.TELEGRAM_BOT_TOKEN}/${method}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -28,11 +31,7 @@ async function tgCall(method: string, body?: unknown): Promise<{ ok: boolean; re
   return (await res.json()) as { ok: boolean; result?: unknown; description?: string };
 }
 
-export async function createStarsInvoiceLink(
-  customerId: string,
-  telegramUserId: bigint,
-  stars: number,
-): Promise<string> {
+export async function createStarsInvoiceLink(customerId: string, stars: number): Promise<string> {
   const res = await tgCall("createInvoiceLink", {
     title: "Пополнение звёзд",
     description: `${stars} звёзд для Toys`,
@@ -47,7 +46,10 @@ export async function createStarsInvoiceLink(
 }
 
 /** Рассылка всем реальным игрокам (админка). Батчи по 25 с паузой — лимиты Telegram. */
-export async function broadcastMessage(db: Db, text: string): Promise<{ sent: number; failed: number }> {
+export async function broadcastMessage(
+  db: Db,
+  text: string,
+): Promise<{ sent: number; failed: number }> {
   const users = await db
     .select({ telegramUserId: customers.telegramUserId })
     .from(customers)
@@ -55,7 +57,11 @@ export async function broadcastMessage(db: Db, text: string): Promise<{ sent: nu
   let sent = 0;
   let failed = 0;
   for (const u of users) {
-    const res = await tgCall("sendMessage", { chat_id: u.telegramUserId.toString(), text, parse_mode: "HTML" });
+    const res = await tgCall("sendMessage", {
+      chat_id: u.telegramUserId.toString(),
+      text,
+      parse_mode: "HTML",
+    });
     if (res.ok) {
       sent++;
     } else {
@@ -116,7 +122,13 @@ export function registerBotRoutes(
       await client.workflow
         .start("paymentCreditWorkflow", {
           workflowId: `payment-${payment.telegram_payment_charge_id}`,
-          args: [{ customerId, chargeId: payment.telegram_payment_charge_id, amount: payment.total_amount }],
+          args: [
+            {
+              customerId,
+              chargeId: payment.telegram_payment_charge_id,
+              amount: payment.total_amount,
+            },
+          ],
           taskQueue: "toys-main",
         })
         .catch(() => undefined);
@@ -127,21 +139,21 @@ export function registerBotRoutes(
   // Пополнение звёзд из Mini App: ссылка на Stars-инвойс
   app.post("/topup", { preHandler: requireAuth }, async (req, reply) => {
     if (!botAvailable()) {
-      return reply.code(503).send({ code: "bot_unavailable", message: "пополнение скоро появится" });
+      return reply
+        .code(503)
+        .send({ code: "bot_unavailable", message: "пополнение скоро появится" });
     }
     const body = z.object({ stars: z.number().int().min(1).max(10000) }).safeParse(req.body);
     if (!body.success) {
       return reply.code(400).send({ code: "invalid_request", message: "1–10000 звёзд" });
     }
     try {
-      const url = await createStarsInvoiceLink(
-        req.customer?.customerId as string,
-        req.customer?.telegramUserId as bigint,
-        body.data.stars,
-      );
+      const url = await createStarsInvoiceLink(req.customer?.customerId as string, body.data.stars);
       return { url };
     } catch (err) {
-      return reply.code(502).send({ code: "invoice_failed", message: err instanceof Error ? err.message : "ошибка" });
+      return reply
+        .code(502)
+        .send({ code: "invoice_failed", message: err instanceof Error ? err.message : "ошибка" });
     }
   });
 }

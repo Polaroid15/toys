@@ -1,9 +1,8 @@
-import { and, eq, isNotNull, lt } from "drizzle-orm";
-import { z } from "zod";
-import type { FastifyInstance } from "fastify";
-import { choices, customerSecondChance, featureFlags } from "@toys/store";
 import type { Db } from "@toys/store";
-import { credit, getBalance, inTransaction } from "@toys/store";
+import { choices, credit, customerSecondChance, featureFlags, inTransaction } from "@toys/store";
+import { and, eq, isNotNull, lt } from "drizzle-orm";
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
 import { requireAuth } from "../auth.js";
 import { publishBalanceEvent } from "../choices.js";
 
@@ -22,12 +21,24 @@ export function registerSecondChanceRoutes(app: FastifyInstance, db: Db): void {
       return reply.code(400).send({ code: "invalid_request", message: "roundId required" });
     }
 
-    const flagRows = await db.select().from(featureFlags).where(eq(featureFlags.code, "second_chance")).limit(1);
+    const flagRows = await db
+      .select()
+      .from(featureFlags)
+      .where(eq(featureFlags.code, "second_chance"))
+      .limit(1);
     const flag = flagRows[0];
     if (!flag?.isEnabled) {
-      return reply.code(409).send({ code: "feature_inactive", message: "функция сейчас недоступна" });
+      return reply
+        .code(409)
+        .send({ code: "feature_inactive", message: "функция сейчас недоступна" });
     }
-    const percent = z.number().int().min(1).max(100).catch(50).parse((flag.payload as { percent?: number } | undefined)?.percent ?? 50);
+    const percent = z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .catch(50)
+      .parse((flag.payload as { percent?: number } | undefined)?.percent ?? 50);
 
     const lostChoices = await db
       .select({ id: choices.id, amount: choices.amount })
@@ -43,7 +54,10 @@ export function registerSecondChanceRoutes(app: FastifyInstance, db: Db): void {
       .limit(1);
     const lost = lostChoices[0];
     if (!lost) {
-      return reply.code(409).send({ code: "not_eligible", message: "нет подходящего неугаданного выбора в этом раунде" });
+      return reply.code(409).send({
+        code: "not_eligible",
+        message: "нет подходящего неугаданного выбора в этом раунде",
+      });
     }
     const amount = Math.floor((Number(lost.amount) * percent) / 100);
     if (amount <= 0) {
@@ -67,7 +81,9 @@ export function registerSecondChanceRoutes(app: FastifyInstance, db: Db): void {
     });
 
     if (!result.claimed) {
-      return reply.code(409).send({ code: "already_claimed", message: "второй шанс уже использован" });
+      return reply
+        .code(409)
+        .send({ code: "already_claimed", message: "второй шанс уже использован" });
     }
     await publishBalanceEvent(customerId, result.balance);
     return { amount: result.amount, balance: result.balance };

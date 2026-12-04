@@ -2,6 +2,7 @@ import {
   bigint,
   bigserial,
   boolean,
+  date,
   doublePrecision,
   index,
   integer,
@@ -300,6 +301,17 @@ export const customerDailyRewards = pgTable(
   },
   (t) => [uniqueIndex("customer_daily_reward_uidx").on(t.customerId, t.claimedDay)],
 );
+
+/** Суточные метрики (Temporal Schedule каждый день 00:10 UTC). */
+export const metricDaily = pgTable("metric_daily", {
+  day: date("day").primaryKey(),
+  dau: integer("dau").notNull().default(0),
+  newPlayers: integer("new_players").notNull().default(0),
+  choicesCount: integer("choices_count").notNull().default(0),
+  starsIn: bigint("stars_in", { mode: "bigint" }).notNull().default(0n),
+  starsOut: bigint("stars_out", { mode: "bigint" }).notNull().default(0n),
+  computedAt: timestamp("computed_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /** Настройки ботов-наполнителей per вариант (docs/04, 3.3). */
 export const botSettings = pgTable("bot_settings", {

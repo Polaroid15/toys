@@ -4,7 +4,9 @@ import { createDb, games } from "@toys/store";
 import { eq } from "drizzle-orm";
 import {
   activateEvent,
+  awardDailyPrizes,
   botWave,
+  computeDailyMetrics,
   creditPayment,
   deactivateEvent,
   forceFinishRound,
@@ -12,7 +14,6 @@ import {
   roundFinalize,
   roundInit,
   roundIteration,
-  awardDailyPrizes,
   seasonalDelays,
 } from "./activities.js";
 
@@ -34,6 +35,7 @@ async function run(): Promise<void> {
       roundIteration,
       roundFinalize,
       botWave,
+      computeDailyMetrics,
       creditPayment,
       awardDailyPrizes,
       forceFinishRound,
@@ -46,6 +48,7 @@ async function run(): Promise<void> {
   await ensureGameLoops(address, dbUrl);
   await ensureSeasonalWorkflows(address, dbUrl);
   await ensureLeaderboardSchedule(address);
+  await ensureMetricsSchedule(address);
 
   await worker.run();
   await connection.close();
@@ -114,6 +117,25 @@ async function ensureSeasonalWorkflows(address: string, dbUrl: string): Promise<
     }
   } finally {
     await pool.end();
+  }
+}
+
+/** Temporal Schedule: суточные метрики в 00:10 UTC. */
+async function ensureMetricsSchedule(address: string): Promise<void> {
+  const client = new Client({ connection: await NativeConnection.connect({ address }) });
+  try {
+    await client.schedule.create({
+      scheduleId: "compute-metrics",
+      spec: { cronExpressions: ["10 0 * * *"] },
+      action: {
+        type: "startWorkflow",
+        workflowType: "computeMetricsWorkflow",
+        taskQueue: TASK_QUEUE,
+      },
+    });
+    console.log("metrics schedule created");
+  } catch {
+    console.log("metrics schedule: exists or skipped");
   }
 }
 

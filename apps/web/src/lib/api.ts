@@ -3,7 +3,6 @@ import type {
   LeaderboardResponse,
   MeResponse,
   RoundDto,
-  Theme,
   ThemeResponse,
 } from "@toys/shared";
 
@@ -136,7 +135,9 @@ export async function makeChoice(
   return call(`/games/${slug}/choices`, { method: "POST", body: JSON.stringify(input) });
 }
 
-export async function fetchLeaderboard(period: "day" | "all" = "all"): Promise<LeaderboardResponse> {
+export async function fetchLeaderboard(
+  period: "day" | "all" = "all",
+): Promise<LeaderboardResponse> {
   return call<LeaderboardResponse>(`/leaderboard?period=${period}`);
 }
 
@@ -156,13 +157,17 @@ export async function fetchDailyRewards(): Promise<DailyRewardsStatus> {
   return call<DailyRewardsStatus>("/daily-rewards");
 }
 
-export async function claimDailyReward(): Promise<{ amount: number; streak: number; balance: number }> {
+export async function claimDailyReward(): Promise<{
+  amount: number;
+  streak: number;
+  balance: number;
+}> {
   return call("/daily-rewards/claim", { method: "POST" });
 }
 
-export async function claimSecondChance(
-  input: { roundId: number },
-): Promise<{ amount: number; balance: number }> {
+export async function claimSecondChance(input: {
+  roundId: number;
+}): Promise<{ amount: number; balance: number }> {
   return call("/second-chance/claim", { method: "POST", body: JSON.stringify(input) });
 }
 

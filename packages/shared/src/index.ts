@@ -9,7 +9,15 @@ export const PointsReason = z.enum(["participation", "win"]);
 export type PointsReason = z.infer<typeof PointsReason>;
 
 /** Вид движения по ledger (docs/02-architecture.md, правила денег). */
-export const LedgerKind = z.enum(["Choice", "Award", "Purchase", "Gift", "Admin", "Refund", "Bonus"]);
+export const LedgerKind = z.enum([
+  "Choice",
+  "Award",
+  "Purchase",
+  "Gift",
+  "Admin",
+  "Refund",
+  "Bonus",
+]);
 export type LedgerKind = z.infer<typeof LedgerKind>;
 
 /** Конфигурация варианта игры. Снапшот пишется в round.config при старте. */

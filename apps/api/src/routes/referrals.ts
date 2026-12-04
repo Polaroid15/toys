@@ -1,8 +1,8 @@
-import { and, eq } from "drizzle-orm";
-import { z } from "zod";
-import type { FastifyInstance } from "fastify";
-import { choices, customers, featureFlags } from "@toys/store";
 import type { Db } from "@toys/store";
+import { choices, customers, featureFlags } from "@toys/store";
+import { eq } from "drizzle-orm";
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
 import { requireAuth } from "../auth.js";
 
 const BonusSchema = z.object({ bonus: z.number().int().positive().catch(200) });
@@ -32,12 +32,14 @@ export function registerReferralRoutes(app: FastifyInstance, db: Db): void {
     const invitedView = await Promise.all(
       invited.map(async (i) => ({
         username: i.username,
-        firstGameDone: (await db
-          .select({ id: choices.id })
-          .from(choices)
-          .where(eq(choices.customerId, i.id))
-          .limit(1)
-        ).length > 0,
+        firstGameDone:
+          (
+            await db
+              .select({ id: choices.id })
+              .from(choices)
+              .where(eq(choices.customerId, i.id))
+              .limit(1)
+          ).length > 0,
       })),
     );
 

@@ -16,6 +16,7 @@ export const roundIteration = instance.roundIteration;
 export const roundFinalize = instance.roundFinalize;
 export const botWave = instance.botWave;
 export const creditPayment = instance.creditPayment;
+export const computeDailyMetrics = instance.computeDailyMetrics;
 export const awardDailyPrizes = instance.awardDailyPrizes;
 export const forceFinishRound = instance.forceFinishRound;
 export const seasonalDelays = instance.seasonalDelays;

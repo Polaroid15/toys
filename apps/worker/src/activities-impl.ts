@@ -21,11 +21,13 @@ import {
   credit,
   customers,
   type Db,
+  featureFlags,
   games,
   getBalance,
-  featureFlags,
   inTransaction,
+  ledgerEntries,
   mascots,
+  metricDaily,
   payments,
   pointsEntries,
   roundMascots,
@@ -33,7 +35,7 @@ import {
   seasonalEvents,
   forceFinishRound as storeForceFinish,
 } from "@toys/store";
-import { and, asc, desc, eq, gte, like, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, like, lt, sql } from "drizzle-orm";
 import Redis from "ioredis";
 
 export interface RoundActivitiesDeps {
@@ -323,6 +325,65 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
     return { credited };
   }
 
+  /** Метрики за вчера → metric_daily (upsert). Определения — docs/03, 3.9. */
+  async function computeDailyMetrics(): Promise<{ day: string }> {
+    const end = new Date();
+    end.setUTCHours(0, 0, 0, 0);
+    const start = new Date(end.getTime() - 86_400_000);
+    const day = start.toISOString().slice(0, 10);
+
+    const dauRows = await db
+      .select({ n: sql<number>`count(distinct ${ledgerEntries.customerId})::int` })
+      .from(ledgerEntries)
+      .where(and(gte(ledgerEntries.createdAt, start), lt(ledgerEntries.createdAt, end)));
+    const newRows = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(customers)
+      .where(and(gte(customers.createdAt, start), lt(customers.createdAt, end)));
+    const choiceRows = await db
+      .select({
+        n: sql<number>`count(*)::int`,
+        stars: sql<number>`coalesce(sum(${choices.amount}), 0)::bigint`,
+      })
+      .from(choices)
+      .where(and(gte(choices.createdAt, start), lt(choices.createdAt, end)));
+    const outRows = await db
+      .select({
+        stars: sql<number>`coalesce(sum(${ledgerEntries.amount}), 0)::bigint`,
+      })
+      .from(ledgerEntries)
+      .where(
+        and(
+          gte(ledgerEntries.createdAt, start),
+          lt(ledgerEntries.createdAt, end),
+          inArray(ledgerEntries.kind, ["Award", "Refund", "Gift", "Bonus"]),
+        ),
+      );
+
+    await db
+      .insert(metricDaily)
+      .values({
+        day,
+        dau: dauRows[0]?.n ?? 0,
+        newPlayers: newRows[0]?.n ?? 0,
+        choicesCount: choiceRows[0]?.n ?? 0,
+        starsIn: BigInt(choiceRows[0]?.stars ?? 0),
+        starsOut: BigInt(outRows[0]?.stars ?? 0),
+      })
+      .onConflictDoUpdate({
+        target: metricDaily.day,
+        set: {
+          dau: dauRows[0]?.n ?? 0,
+          newPlayers: newRows[0]?.n ?? 0,
+          choicesCount: choiceRows[0]?.n ?? 0,
+          starsIn: BigInt(choiceRows[0]?.stars ?? 0),
+          starsOut: BigInt(outRows[0]?.stars ?? 0),
+          computedAt: new Date(),
+        },
+      });
+    return { day };
+  }
+
   /** Паузы для SeasonalEventWorkflow; результат кэшируется в истории воркфлоу. */
   async function seasonalDelays(input: {
     startsAtMs: number;
@@ -549,6 +610,7 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
     roundFinalize,
     botWave,
     creditPayment,
+    computeDailyMetrics,
     awardDailyPrizes,
     seasonalDelays,
     activateEvent,

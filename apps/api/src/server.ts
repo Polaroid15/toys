@@ -5,20 +5,20 @@ import { Client, Connection } from "@temporalio/client";
 import type { ThemeResponse } from "@toys/shared";
 import { createDb } from "@toys/store";
 import Fastify from "fastify";
+import { registerBotRoutes } from "./bot.js";
 import { env } from "./env.js";
 import { startOtel } from "./otel.js";
 import { registerAdminRoutes } from "./routes/admin.js";
-import { registerBotRoutes } from "./bot.js";
 import { registerAuthRoutes } from "./routes/auth.js";
-import { registerGameRoutes } from "./routes/games.js";
 import { registerDailyRoutes } from "./routes/daily.js";
-import { registerSecondChanceRoutes } from "./routes/secondChance.js";
-import { registerReferralRoutes } from "./routes/referrals.js";
+import { registerGameRoutes } from "./routes/games.js";
 import { registerLeaderboardRoutes } from "./routes/leaderboard.js";
 import { registerMeRoutes } from "./routes/me.js";
+import { registerReferralRoutes } from "./routes/referrals.js";
 import { registerSeasonalRoutes } from "./routes/seasonal.js";
+import { registerSecondChanceRoutes } from "./routes/secondChance.js";
 import { setupSockets } from "./socket.js";
-import { invalidateThemeCache, resolveTheme } from "./theme.js";
+import { resolveTheme } from "./theme.js";
 
 await startOtel();
 
