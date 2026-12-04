@@ -1,7 +1,8 @@
 # Один образ на api/worker: APP=<api|worker> (см. deploy/docker-compose.yml)
 # Этап 0: простота > размер образа (tsx-рантайм, полный node_modules).
 # Оптимизация (esbuild-bundle, prune) — Этап 5.
-FROM node:24-slim
+# Зеркало public.ecr.aws (Docker Hub rate limit metadata-запросов); можно вернуть на node:24-slim
+FROM public.ecr.aws/docker/library/node:24-slim
 
 RUN corepack enable
 

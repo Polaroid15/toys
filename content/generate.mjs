@@ -118,10 +118,22 @@ const SHAPES = [
   ["Пентагон", `<path d="M60 26 l29 21 -11 34 h-36 l-11 -34z" ${stroke}/>`],
 ];
 
+const NEURO = [
+  ["Узел", `<circle cx="60" cy="60" r="26" ${stroke}/><circle cx="60" cy="60" r="8" fill="{C}"/><path d="M60 34 v-10 M60 86 v10 M34 60 h-10 M86 60 h10" ${stroke}/>`],
+  ["Слой", `<circle cx="36" cy="44" r="10" ${stroke}/><circle cx="36" cy="76" r="10" ${stroke}/><circle cx="84" cy="60" r="12" ${stroke}/><path d="M46 44 L72 56 M46 76 L72 64" ${stroke}/>`],
+  ["Сеть", `<circle cx="40" cy="42" r="9" ${stroke}/><circle cx="80" cy="42" r="9" ${stroke}/><circle cx="60" cy="78" r="9" ${stroke}/><path d="M48 48 L56 70 M72 48 L64 70 M49 42 h22" ${stroke}/>`],
+  ["Чип", `<rect x="34" y="34" width="52" height="52" rx="10" ${stroke}/><rect x="50" y="50" width="20" height="20" rx="4" fill="{C}" opacity="0.5"/><path d="M46 34 v-8 M74 34 v-8 M46 86 v8 M74 86 v8 M34 46 h-8 M34 74 h-8 M86 46 h8 M86 74 h8" ${stroke}/>`],
+  ["Синапс", `<circle cx="38" cy="60" r="14" ${stroke}/><circle cx="86" cy="60" r="9" fill="{C}"/><path d="M52 60 h20" ${stroke}/><path d="M66 54 l6 6 -6 6" ${stroke}/>`],
+  ["Поток", `<path d="M30 72 q15 -24 30 -24 q15 0 15 -24" ${stroke}/><path d="M45 72 q15 -12 30 -12 q15 0 15 -12" ${stroke} opacity="0.6"/><circle cx="90" cy="36" r="5" fill="{C}"/>`],
+  ["Измерение", `<circle cx="60" cy="60" r="28" ${stroke}/><path d="M60 32 a28 28 0 0 1 28 28" ${stroke}/><path d="M60 60 L78 42" ${stroke}/><circle cx="60" cy="60" r="4" fill="{C}"/>`],
+  ["Ядро", `<circle cx="60" cy="60" r="28" ${stroke}/><circle cx="60" cy="60" r="16" ${stroke}/><circle cx="60" cy="60" r="6" fill="{C}"/><path d="M60 32 q10 8 0 12 M60 88 q-10 -8 0 -12" ${stroke}/>`],
+];
+
 const VARIANTS = [
   { slug: "fruits", title: "Фрукты", set: FRUITS },
   { slug: "animals", title: "Зверушки", set: ANIMALS },
   { slug: "shapes", title: "Фигуры", set: SHAPES },
+  { slug: "neuralogo", title: "Нейронки", set: NEURO },
 ];
 
 for (const variant of VARIANTS) {

@@ -59,3 +59,32 @@ ON CONFLICT (code) DO UPDATE SET payload = EXCLUDED.payload, required_event_code
 INSERT INTO feature_flag (code, is_enabled, payload, required_event_code)
 VALUES ('leaderboard_prizes', true, '{"prizes":[300,200,100]}'::jsonb, NULL)
 ON CONFLICT (code) DO NOTHING;
+
+-- 3.5/Э5: вариант «Нейронки» (контент: content/variants/neuralogo/*)
+INSERT INTO game (id, slug, title, is_active, config, preview_image)
+VALUES ('neuralogo', 'neuralogo', 'Нейронки', true, '{}', '/content/variants/neuralogo/preview.svg')
+ON CONFLICT (slug) DO NOTHING;
+
+INSERT INTO mascot (game_id, title, image_url)
+SELECT 'neuralogo', t.title, t.image_url
+FROM (VALUES
+  ('Узел', '/content/variants/neuralogo/1.svg'),
+  ('Слой', '/content/variants/neuralogo/2.svg'),
+  ('Сеть', '/content/variants/neuralogo/3.svg'),
+  ('Чип', '/content/variants/neuralogo/4.svg'),
+  ('Синапс', '/content/variants/neuralogo/5.svg'),
+  ('Поток', '/content/variants/neuralogo/6.svg'),
+  ('Измерение', '/content/variants/neuralogo/7.svg'),
+  ('Ядро', '/content/variants/neuralogo/8.svg')
+) AS t(title, image_url)
+WHERE NOT EXISTS (SELECT 1 FROM mascot m WHERE m.game_id = 'neuralogo' AND m.image_url = t.image_url);
+
+-- Э5: ивент «8 марта 2027» (01.03–10.03) — календарь, включится сам
+INSERT INTO seasonal_event (id, code, title, starts_at, ends_at, theme, is_enabled)
+VALUES (
+  'march8_2027', 'march8_2027', '8 Марта',
+  '2027-03-01T00:00:00+00:00', '2027-03-10T23:59:59+00:00',
+  '{"palette":{"brand":"#E8A0BF","background":"#1B1225","surface":"#2A1B33","text":"#F5EAF2"},"assets":{},"texts":{"greeting":"С 8 Марта!"}}'::jsonb,
+  true
+)
+ON CONFLICT (code) DO NOTHING;

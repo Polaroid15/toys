@@ -66,39 +66,29 @@ toys/
 ## Статус
 
 - **Этап 0 (скелет) — готов.**
-- **Этап 1 (ядро игры + варианты) — готов, проверен живым e2e:**
-  - auth: Telegram initData → JWT (+ dev-вход), полный профиль Telegram
-    и гео (по согласию) пишутся в БД; в профиле видно только имя,
-    меняется свободно
-  - `RoundWorkflow` (окно выбора → гонка очков → финализация) + `GameLoopWorkflow`
-    на каждый вариант; переживают рестарты
-  - деньги: Wallet с ledger-журналом, идемпотентные прогнозы, паримутюш-выплаты
-    с RTP 95%, возврат при неугаданном призовой фонде — **проверено живым прогоном**:
-    призовой фонд 400 → выплата 380 (ровно 95%), ledger сошёлся до копейки
-  - socket.io + Redis event bus, CCU в лобби, лидерборд (порог 200 очков)
-  - 3 варианта × 8 SVG-маскотов, мини-админка (варианты/маскоты/баланс/audit)
-  - тесты: 23 (unit + интеграция на деньги + time-skipping)
+- **Этап 1 (ядро игры) — готов** (живой e2e).
+- **Этап 2 (сезонный движок) — готов** (живой цикл ивента).
+- **Этап 3 (удержание и монетизация) — готов**, подэтапы 3.1–3.9 отдельными
+  коммитами: непрерывные раунды, лексика без азартных слов, боты-наполнители,
+  ежедневные награды, лидерборд с периодами и призами, «Второй шанс»,
+  Telegram Stars + бот, рефералы, статистика в админке. Полный тестовый
+  марафон — по завершении этапа (см. 3.10).
+- Этап 4 (агент-оператор) — в работе. Этап 5 (масштаб) — финал.
 
 ### Запуск локально
 
 ```bash
 pnpm install
 cd deploy && docker compose --profile dev up -d --build   # инфра + api + worker
-# миграция и seed (после первого старта postgres):
-docker compose exec -T postgres psql -U toys -d toys < ../packages/store/drizzle/0000_init.sql
+# миграции (по порядку) и seed:
+for f in ../packages/store/drizzle/*.sql; do docker compose exec -T postgres psql -U toys -d toys < $f; done
 docker compose exec -T postgres psql -U toys -d toys < seed.sql
 # фронт:
 pnpm dev:web        # http://localhost:5173 (dev-вход без Telegram)
 pnpm dev:admin      # http://localhost:5174
 ```
 
-- **Этап 2 (сезонный движок) — готов, проверен живым прогоном:**
-  календарь `SeasonalEvent` + `SeasonalEventWorkflow` (активация/деактивация
-  по таймерам), флаги-kill switches, темы поверх борд (`GET /theme` +
-  `event:theme` в realtime), `GiftFeature` (ежедневный подарок, идемпотентно
-  по дню), админка: ивенты/флаги/раунды с force-finish.
-  Проверено: включение ивента → тема применилась → подарок забран (один раз
-  в день) → kill switch → тема откатилась. Ивент «Новый год 2027»
-  (20.12–15.01) уже в календаре — включится сам.
-- Этап 3 (боты, удержание, монетизация, статистика) — следующий.
-  См. [docs/04-roadmap.md](docs/04-roadmap.md).
+Важно после обновления кода воркфлоу: старые game-loop воркфлоу продолжают
+исполняться по своей истории. Перезапуск циклов:
+`docker compose exec temporal temporal workflow terminate --address temporal:7233 --query "WorkflowId STARTS_WITH 'game-loop'" --yes`
+и `docker compose restart worker`.

@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@fastify/static": "^8.0.0",
+    "@socket.io/redis-adapter": "^8.3.0",
     "@temporalio/client": "^1.11.0",
     "@toys/game-core": "workspace:*",
     "@toys/shared": "workspace:*",

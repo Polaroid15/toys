@@ -73,6 +73,7 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
+      pull: false
       args:
         APP: api
     profiles: ["dev", "full"]
@@ -86,14 +87,18 @@ services:
     environment:
       <<: *api-env
       PORT: 3000
+      CONTENT_DIR: /toys/content
     ports:
       - "3000:3000"
+    volumes:
+      - ../content:/toys/content:ro   # контент ивентов/вариантов — без пересборки образа
     command: ["pnpm", "--filter", "@toys/api", "start"]
 
   worker:
     build:
       context: ..
       dockerfile: Dockerfile
+      pull: false
       args:
         APP: worker
     profiles: ["dev", "full"]
@@ -122,10 +127,14 @@ services:
       - "3001:3000"
     volumes:
       - grafanadata:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
 
   loki:
     image: grafana/loki:3.5.0
     profiles: ["full"]
+    volumes:
+      - ./loki/config.yml:/etc/loki/local-config.yaml:ro
+    command: ["-config.file=/etc/loki/local-config.yaml"]
     ports:
       - "3100:3100"
 

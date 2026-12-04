@@ -92,7 +92,7 @@ export async function temporal(): Promise<Client> {
   return new Client({ connection });
 }
 
-const sockets = setupSockets(app.server);
+const sockets = await setupSockets(app.server);
 
 const shutdown = async () => {
   await sockets.close();

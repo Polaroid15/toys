@@ -10,10 +10,17 @@ import { joinGame, leaveAll, leaveGame } from "./ccu.js";
  * worker публикует GameEvent в Redis → api подписан и раздаёт в комнаты:
  *   game:<slug> — события борды, user:<customerId> — личные (баланс).
  */
-export function setupSockets(server: HttpServer): { close(): Promise<void> } {
+export async function setupSockets(server: HttpServer): Promise<{ close(): Promise<void> }> {
   const io = new Server(server, {
     cors: { origin: true, credentials: true },
   });
+
+  // Redis-adapter: broadcast работает между несколькими инстансами api (Этап 5)
+  const { createAdapter } = await import("@socket.io/redis-adapter");
+  const pub = pubConnection();
+  const sub = pub.duplicate();
+  await Promise.all([pub.connect(), sub.connect()]);
+  io.adapter(createAdapter(pub, sub));
 
   io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token;
@@ -55,9 +62,9 @@ export function setupSockets(server: HttpServer): { close(): Promise<void> } {
     });
   });
 
-  const sub = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379");
-  void sub.subscribe(REDIS_EVENTS_CHANNEL);
-  sub.on("message", (_channel, raw) => {
+  const eventsSub = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379");
+  void eventsSub.subscribe(REDIS_EVENTS_CHANNEL);
+  eventsSub.on("message", (_channel, raw) => {
     const parsed = GameEventSchema.safeParse(safeJson(raw));
     if (!parsed.success) {
       return;
@@ -74,10 +81,16 @@ export function setupSockets(server: HttpServer): { close(): Promise<void> } {
 
   return {
     close: async () => {
+      eventsSub.disconnect();
+      pub.disconnect();
       sub.disconnect();
       await io.close();
     },
   };
+}
+
+function pubConnection(): Redis {
+  return new Redis(process.env.REDIS_URL ?? "redis://localhost:6379");
 }
 
 function safeJson(raw: string): unknown {
