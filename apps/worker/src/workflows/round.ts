@@ -10,7 +10,7 @@ const act = proxyActivities<typeof activities>({
  * Раунд: окно ставок → серия итераций-«гонки» → финализация с выплатами.
  * Только детерминированный код: таймеры и вызовы activities (docs/02).
  */
-export async function roundWorkflow(gameId: string): Promise<{ winnerMascotId: number | null }> {
+export async function roundWorkflow(gameId: string): Promise<{ winnerMascotId: number | null; pauseMs: number }> {
   const snapshot = await act.roundInit(gameId);
 
   await sleep(snapshot.bettingWindowMs);
@@ -20,5 +20,6 @@ export async function roundWorkflow(gameId: string): Promise<{ winnerMascotId: n
     await act.roundIteration(snapshot.roundId, i);
   }
 
-  return act.roundFinalize(snapshot.roundId);
+  const { winnerMascotId } = await act.roundFinalize(snapshot.roundId);
+  return { winnerMascotId, pauseMs: snapshot.config.gapBetweenRoundsSec * 1000 };
 }

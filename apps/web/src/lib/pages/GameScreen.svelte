@@ -41,7 +41,10 @@
         /* не критично для экрана */
       }
       try {
-        round = await fetchActiveRound(slug);
+        const active = await fetchActiveRound(slug);
+        if (active) {
+          round = active; // в паузе между раундами держим итоги прошлого
+        }
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
           navigate("/profile");

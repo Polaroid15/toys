@@ -7,21 +7,19 @@ const act = proxyActivities<typeof activities>({
 });
 void act; // proxyActivities держит activity-типы в бандле воркфлоу
 
-const GAP_MS_DEFAULT = 5000;
-
 /**
- * Бесконечный игровой цикл варианта: раунд за раундом с паузой между ними.
- * Переживает рестарты воркера — Temporal возобновляет с места остановки.
+ * Непрерывный игровой цикл варианта (правило продукта): раунды идут
+ * друг за другом, пауза берётся из конфига раунда. Рестарты воркера
+ * не прерывают цикл — Temporal возобновляет с места остановки.
  */
 export async function gameLoopWorkflow(gameId: string): Promise<void> {
   let seq = 0;
   for (;;) {
-    await executeChild(roundWorkflow, {
+    const { pauseMs } = await executeChild(roundWorkflow, {
       workflowId: `${workflowInfo().workflowId}-round-${seq}`,
       args: [gameId],
     });
     seq++;
-    // gapBetweenRoundsSec; параметризация конфигом — Этап 2
-    await sleep(GAP_MS_DEFAULT);
+    await sleep(pauseMs);
   }
 }

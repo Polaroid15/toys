@@ -35,7 +35,7 @@ export const DEFAULT_ROUND_CONFIG: RoundConfig = {
   maxBet: 10000,
   rtpBps: 9500,
   bettingWindowSec: 45,
-  gapBetweenRoundsSec: 5,
+  gapBetweenRoundsSec: 3,
   iterationsCount: 10,
   iterationMs: 2000,
   maxStepPerIteration: 100,
