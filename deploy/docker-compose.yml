@@ -16,6 +16,7 @@ services:
   postgres:
     image: postgres:18-alpine
     profiles: ["dev", "full"]
+    restart: unless-stopped
     environment:
       POSTGRES_USER: toys
       POSTGRES_PASSWORD: toys
@@ -34,6 +35,7 @@ services:
   redis:
     image: redis:8-alpine
     profiles: ["dev", "full"]
+    restart: unless-stopped
     ports:
       - "6379:6379"
     healthcheck:
@@ -45,6 +47,7 @@ services:
   temporal:
     image: temporalio/auto-setup:1.28.0
     profiles: ["dev", "full"]
+    restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
@@ -62,6 +65,7 @@ services:
   temporal-ui:
     image: temporalio/ui:2.32.0
     profiles: ["dev", "full"]
+    restart: unless-stopped
     depends_on:
       - temporal
     environment:
@@ -77,6 +81,7 @@ services:
       args:
         APP: api
     profiles: ["dev", "full"]
+    restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
@@ -102,6 +107,7 @@ services:
       args:
         APP: worker
     profiles: ["dev", "full"]
+    restart: unless-stopped
     depends_on:
       temporal:
         condition: service_started
@@ -113,6 +119,7 @@ services:
   caddy:
     image: caddy:2.10-alpine
     profiles: ["full"]
+    restart: unless-stopped
     ports:
       - "80:80"
       - "443:443"
@@ -123,6 +130,7 @@ services:
   grafana:
     image: grafana/grafana:12.1.0
     profiles: ["full"]
+    restart: unless-stopped
     ports:
       - "3001:3000"
     volumes:
@@ -132,6 +140,7 @@ services:
   loki:
     image: grafana/loki:3.5.0
     profiles: ["full"]
+    restart: unless-stopped
     volumes:
       - ./loki/config.yml:/etc/loki/local-config.yaml:ro
     command: ["-config.file=/etc/loki/local-config.yaml"]
@@ -141,6 +150,7 @@ services:
   alloy:
     image: grafana/alloy:latest
     profiles: ["full"]
+    restart: unless-stopped
     volumes:
       - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
