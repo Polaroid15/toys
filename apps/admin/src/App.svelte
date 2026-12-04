@@ -398,7 +398,7 @@
                 <span class="w-24 {r.state === 'finished' ? 'text-text-dim' : 'text-brand'}">{r.state} {r.currentIteration}/…</span>
                 {#if r.state !== 'finished'}
                   <button type="button" class="rounded-full bg-red-500/15 px-3 py-1 text-red-400" onclick={() => forceFinish(r.id)}>
-                    force-finish (возврат ставок)
+                    force-finish (возврат выборов)
                   </button>
                 {/if}
               </div>

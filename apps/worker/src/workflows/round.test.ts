@@ -30,7 +30,7 @@ describe("roundWorkflow (time-skipping)", () => {
         calls.push(`init:${gameId}`);
         return {
           roundId: 42,
-          bettingWindowMs: 60_000,
+          choiceWindowMs: 60_000,
           config: {
             minBet: 10,
             maxBet: 10000,

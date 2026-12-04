@@ -2,29 +2,29 @@
   import { onDestroy, onMount } from "svelte";
   import { Coins, Users, WifiOff } from "lucide-svelte";
   import type { GameEvent, RoundDto } from "@toys/shared";
-  import { ApiError, fetchActiveRound, fetchMe, placeBet } from "../api.js";
+  import { ApiError, fetchActiveRound, fetchMe, makeChoice } from "../api.js";
   import { connectGameSocket, joinGameRoom, leaveGameRoom } from "../socket.js";
   import { navigate } from "../router.js";
   import { hapticLight } from "../telegram.js";
 
   let { slug }: { slug: string } = $props();
 
-  const BET_PRESETS = [10, 25, 50, 100, 250];
+  const CHOICE_PRESETS = [10, 25, 50, 100, 250];
 
   let round = $state<RoundDto | null>(null);
   let balance = $state(0);
   let selectedMascotId: number | null = $state(null);
-  let betAmount = $state(50);
+  let choiceAmount = $state(50);
   let placing = $state(false);
   let offline = $state(false);
   let lastWinBanner: { title: string; subtitle: string } | null = $state(null);
   let now = $state(Date.now());
 
   let socket: ReturnType<typeof connectGameSocket> | null = null;
-  let myBetsThisRound = new Set<number>();
+  let myChoicesThisRound = new Set<number>();
 
   const secondsLeft = $derived(round ? Math.max(0, Math.ceil((new Date(round.choiceEndTime).getTime() - now) / 1000)) : 0);
-  const bettingOpen = $derived(round?.state === "betting" && secondsLeft > 0);
+  const choosingOpen = $derived(round?.state === "choosing" && secondsLeft > 0);
   const progress = $derived(
     round && round.state === "running" ? Math.min(100, (round.currentIteration / round.iterationsCount) * 100) : 0,
   );
@@ -63,7 +63,7 @@
           lastWinBanner = { title: `Победил: ${winner.title}`, subtitle: "Новый раунд вот-вот начнётся" };
           setTimeout(() => (lastWinBanner = null), 4000);
         }
-        myBetsThisRound = new Set();
+        myChoicesThisRound = new Set();
         selectedMascotId = null;
       } else if (event.type === "balance") {
         balance = event.balance;
@@ -96,18 +96,18 @@
     hapticLight();
     placing = true;
     try {
-      const res = await placeBet(slug, {
+      const res = await makeChoice(slug, {
         roundId: round.roundId,
         mascotId,
-        amount: betAmount,
+        amount: choiceAmount,
         idempotencyKey: crypto.randomUUID(),
       });
       balance = res.balance;
-      myBetsThisRound.add(mascotId);
+      myChoicesThisRound.add(mascotId);
       selectedMascotId = null;
     } catch (err) {
       if (err instanceof ApiError && err.code === "insufficient_funds") {
-        lastWinBanner = { title: "Не хватает звёзд", subtitle: "Пополнение появится в магазине (soon)" };
+        lastWinBanner = { title: "Не хватает звёзд", subtitle: "Пополнение звёзд появится в магазине (soon)" };
         setTimeout(() => (lastWinBanner = null), 3000);
       }
     } finally {
@@ -127,7 +127,7 @@
 {#if offline}
   <div class="mb-3 flex items-center justify-center gap-2 rounded-xl bg-surface py-2 text-xs text-text-dim">
     <WifiOff size={14} strokeWidth={1.5} />
-    Переподключение… ставки заблокированы
+    Переподключение… выбор временно недоступен
   </div>
 {/if}
 
@@ -146,41 +146,41 @@
   <div class="mb-4 rounded-2xl border border-surface-raised bg-surface p-4">
     <div class="mb-2 flex items-center justify-between text-sm">
       <span class="font-medium">
-        {#if round.state === "betting"}
-          Ставки открыты
+        {#if round.state === "choosing"}
+          Выбор открыт
         {:else if round.state === "running"}
           Раунд идёт · итерация {round.currentIteration}/{round.iterationsCount}
         {:else}
           Раунд завершён
         {/if}
       </span>
-      {#if round.state === "betting"}
+      {#if round.state === "choosing"}
         <span class="font-mono text-brand">{secondsLeft}s</span>
       {/if}
     </div>
     <div class="h-1.5 overflow-hidden rounded-full bg-surface-raised">
       <div
         class="h-full rounded-full bg-brand transition-all duration-700"
-        style="width: {round.state === 'betting' ? 100 - (secondsLeft / round.config.bettingWindowSec) * 100 : progress}%"
+        style="width: {round.state === 'choosing' ? 100 - (secondsLeft / round.config.choiceWindowSec) * 100 : progress}%"
       />
     </div>
   </div>
 
   <div class="grid grid-cols-2 gap-3">
     {#each round.mascots as mascot (mascot.id)}
-      {@const isMine = myBetsThisRound.has(mascot.id)}
+      {@const isMine = myChoicesThisRound.has(mascot.id)}
       <button
         type="button"
-        disabled={!bettingOpen}
+        disabled={!choosingOpen}
         class="relative overflow-hidden rounded-2xl border p-3 text-left transition-all
-          {bettingOpen ? 'border-surface-raised bg-surface active:bg-surface-raised' : 'border-surface-raised bg-surface opacity-80'}
+          {choosingOpen ? 'border-surface-raised bg-surface active:bg-surface-raised' : 'border-surface-raised bg-surface opacity-80'}
           {mascot.isWin === true ? '!border-brand' : ''}"
         onclick={() => selectedMascotId = selectedMascotId === mascot.id ? null : mascot.id}
       >
         {#if mascot.isWin === true}
           <div class="absolute top-2 right-2 rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-bg">WIN</div>
         {:else if isMine}
-          <div class="absolute top-2 right-2 rounded-full bg-brand/15 px-2 py-0.5 text-[10px] text-brand">твоя ставка</div>
+          <div class="absolute top-2 right-2 rounded-full bg-brand/15 px-2 py-0.5 text-[10px] text-brand">твой прогноз</div>
         {/if}
         <img src={mascot.imageUrl} alt={mascot.title} class="mx-auto h-16 w-16 object-contain" />
         <div class="mt-2 text-center text-sm font-medium">{mascot.title}</div>
@@ -191,25 +191,25 @@
           <span>{mascot.points} очков</span>
           <span class="flex items-center gap-0.5">
             <Users size={10} strokeWidth={1.5} />
-            {mascot.usersCount} · {mascot.totalBet}
+            {mascot.usersCount} · {mascot.totalChoice}
           </span>
         </div>
       </button>
     {/each}
   </div>
 
-  {#if bettingOpen && selectedMascotId !== null}
+  {#if choosingOpen && selectedMascotId !== null}
     <div class="mt-4 rounded-2xl border border-brand/30 bg-surface p-4">
       <div class="mb-3 text-sm text-text-dim">
-        Ставка на <span class="font-medium text-text">{round.mascots.find((m) => m.id === selectedMascotId)?.title}</span>
+        Прогноз на <span class="font-medium text-text">{round.mascots.find((m) => m.id === selectedMascotId)?.title}</span>
       </div>
       <div class="mb-3 flex flex-wrap gap-2">
-        {#each BET_PRESETS as preset (preset)}
+        {#each CHOICE_PRESETS as preset (preset)}
           <button
             type="button"
             class="rounded-full px-3 py-1.5 text-sm transition-colors
-              {betAmount === preset ? 'bg-brand text-bg font-semibold' : 'bg-surface-raised text-text-dim'}"
-            onclick={() => (betAmount = preset)}
+              {choiceAmount === preset ? 'bg-brand text-bg font-semibold' : 'bg-surface-raised text-text-dim'}"
+            onclick={() => (choiceAmount = preset)}
           >
             {preset}
           </button>
@@ -218,18 +218,18 @@
       <input
         type="number"
         class="mb-3 w-full rounded-xl border border-surface-raised bg-transparent p-2.5 text-center outline-none"
-        bind:value={betAmount}
-        min={round.config.minBet}
-        max={round.config.maxBet}
+        bind:value={choiceAmount}
+        min={round.config.minChoice}
+        max={round.config.maxChoice}
       />
       <button
         type="button"
-        disabled={placing || betAmount < round.config.minBet || betAmount > balance}
+        disabled={placing || choiceAmount < round.config.minChoice || choiceAmount > balance}
         class="w-full rounded-full bg-brand py-2.5 text-sm font-semibold text-bg transition-colors
-          {placing || betAmount < round.config.minBet || betAmount > balance ? 'opacity-40' : 'active:bg-brand-strong'}"
+          {placing || choiceAmount < round.config.minChoice || choiceAmount > balance ? 'opacity-40' : 'active:bg-brand-strong'}"
         onclick={() => submitBet(selectedMascotId as number)}
       >
-        {placing ? "Ставим…" : `Поставить ${betAmount}`}
+        {placing ? "Секунду…" : `Прогноз: ${choiceAmount} звёзд`}
       </button>
     </div>
   {/if}

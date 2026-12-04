@@ -1,8 +1,8 @@
-import { canAcceptBet } from "@toys/game-core";
+import { canAcceptChoice } from "@toys/game-core";
 import { REDIS_EVENTS_CHANNEL, RoundConfigSchema } from "@toys/shared";
 import type { Db } from "@toys/store";
 import {
-  bets,
+  choices,
   debit,
   games,
   getBalance,
@@ -16,19 +16,19 @@ import { and, eq } from "drizzle-orm";
 import Redis from "ioredis";
 import { env } from "./env.js";
 
-export type PlaceBetInput = {
+export type MakeChoiceInput = {
   roundId: number;
   mascotId: number;
   amount: number;
   idempotencyKey: string;
 };
 
-export type PlaceBetResult =
+export type MakeChoiceResult =
   | { ok: true; value: { betId: number; balance: number; duplicate: boolean } }
   | { ok: false; status: number; code: string; message: string };
 
-/** Бизнес-отказ ставки: транзакция откатывается броском. */
-class BetRejected extends Error {
+/** Бизнес-отказ выбора: транзакция откатывается броском. */
+class ChoiceRejected extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
@@ -46,7 +46,7 @@ function redisPublisher(): Redis {
   return publisher;
 }
 
-/** Публикация события для сокет-уровня (баланс меняется и из bets, и из воркера). */
+/** Публикация события для сокет-уровня (баланс меняется и из choices, и из воркера). */
 export async function publishBalanceEvent(customerId: string, balance: number): Promise<void> {
   await redisPublisher().publish(
     REDIS_EVENTS_CHANNEL,
@@ -55,17 +55,17 @@ export async function publishBalanceEvent(customerId: string, balance: number): 
 }
 
 /**
- * Денежный путь ставки (docs/02, правила денег):
- *  1. идемпотентность по idempotency_key (повтор → 200 с существующей ставкой);
- *  2. транзакция: debit + INSERT bet + инкремент тоталов маскота;
- *  3. ставка только в окне `betting` и в лимитах конфига.
+ * Денежный путь выбора (docs/02, правила денег):
+ *  1. идемпотентность по idempotency_key (повтор → 200 с существующим выбором);
+ *  2. транзакция: debit + INSERT choice + инкремент тоталов маскота;
+ *  3. выбор только в окне выбора (state `choosing`) и в лимитах конфига.
  */
-export async function placeBet(
+export async function makeChoice(
   db: Db,
   slug: string,
   customerId: string,
-  input: PlaceBetInput,
-): Promise<PlaceBetResult> {
+  input: MakeChoiceInput,
+): Promise<MakeChoiceResult> {
   const gameRows = await db.select().from(games).where(eq(games.slug, slug)).limit(1);
   const game = gameRows[0];
   if (!game?.isActive) {
@@ -78,9 +78,9 @@ export async function placeBet(
   }
 
   const existing = await db
-    .select({ id: bets.id })
-    .from(bets)
-    .where(eq(bets.idempotencyKey, input.idempotencyKey))
+    .select({ id: choices.id })
+    .from(choices)
+    .where(eq(choices.idempotencyKey, input.idempotencyKey))
     .limit(1);
   if (existing[0]) {
     const balance = await getBalance(db, customerId);
@@ -100,20 +100,24 @@ export async function placeBet(
         .limit(1);
       const round = roundRows[0];
       if (!round) {
-        throw new BetRejected(404, "round_not_found", "round not found");
+        throw new ChoiceRejected(404, "round_not_found", "round not found");
       }
       const config = RoundConfigSchema.parse(round.config);
       if (
-        !canAcceptBet({
-          state: round.state as "betting" | "running" | "finished",
+        !canAcceptChoice({
+          state: round.state as "choosing" | "running" | "finished",
           choiceEndTime: round.choiceEndTime.getTime(),
           now: Date.now(),
         })
       ) {
-        throw new BetRejected(409, "betting_closed", "ставки не принимаются");
+        throw new ChoiceRejected(409, "choices_closed", "окно выбора закрыто");
       }
-      if (input.amount < config.minBet || input.amount > config.maxBet) {
-        throw new BetRejected(400, "bet_out_of_range", `ставка ${config.minBet}–${config.maxBet}`);
+      if (input.amount < config.minChoice || input.amount > config.maxChoice) {
+        throw new ChoiceRejected(
+          400,
+          "choice_out_of_range",
+          `поддержка от ${config.minChoice} до ${config.maxChoice} звёзд`,
+        );
       }
       const rmRows = await tx
         .select()
@@ -123,28 +127,28 @@ export async function placeBet(
         .limit(1);
       const rm = rmRows[0];
       if (!rm) {
-        throw new BetRejected(400, "bad_mascot", "маскот не участвует в раунде");
+        throw new ChoiceRejected(400, "bad_mascot", "маскот не участвует в раунде");
       }
 
-      await debit(tx, customerId, input.amount, "Bet", {
+      await debit(tx, customerId, input.amount, "Choice", {
         sourceType: "bet",
         sourceId: { roundId: round.id, mascotId: input.mascotId, key: input.idempotencyKey },
       });
 
-      const alreadyBetThisMascot = await tx
-        .select({ id: bets.id })
-        .from(bets)
+      const alreadyChosenThisMascot = await tx
+        .select({ id: choices.id })
+        .from(choices)
         .where(
           and(
-            eq(bets.roundId, round.id),
-            eq(bets.mascotId, input.mascotId),
-            eq(bets.customerId, customerId),
+            eq(choices.roundId, round.id),
+            eq(choices.mascotId, input.mascotId),
+            eq(choices.customerId, customerId),
           ),
         )
         .limit(1);
 
       const inserted = await tx
-        .insert(bets)
+        .insert(choices)
         .values({
           customerId,
           gameId: game.id,
@@ -153,13 +157,13 @@ export async function placeBet(
           amount: BigInt(input.amount),
           idempotencyKey: input.idempotencyKey,
         })
-        .returning({ id: bets.id });
+        .returning({ id: choices.id });
 
       await tx
         .update(roundMascots)
         .set({
-          totalBet: rm.totalBet + BigInt(input.amount),
-          usersCount: rm.usersCount + (alreadyBetThisMascot.length === 0 ? 1 : 0),
+          totalChoice: rm.totalChoice + BigInt(input.amount),
+          usersCount: rm.usersCount + (alreadyChosenThisMascot.length === 0 ? 1 : 0),
         })
         .where(eq(roundMascots.id, rm.id));
 
@@ -170,7 +174,7 @@ export async function placeBet(
     await publishBalanceEvent(customerId, Number(bal));
     return { ok: true, value: { betId, balance: Number(bal), duplicate: false } };
   } catch (err) {
-    if (err instanceof BetRejected) {
+    if (err instanceof ChoiceRejected) {
       return { ok: false, status: err.status, code: err.code, message: err.message };
     }
     if (err instanceof InsufficientFundsError) {

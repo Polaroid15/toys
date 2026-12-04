@@ -1,6 +1,6 @@
 import type { Client } from "@temporalio/client";
 import { WorkflowExecutionAlreadyStartedError } from "@temporalio/client";
-import { DEFAULT_ROUND_CONFIG, RoundConfigSchema } from "@toys/shared";
+import { DEFAULT_ROUND_CONFIG, RoundConfigObject } from "@toys/shared";
 import type { Db } from "@toys/store";
 import {
   auditLog,
@@ -18,7 +18,7 @@ import { desc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAdmin } from "../auth.js";
-import { publishBalanceEvent } from "../bets.js";
+import { publishBalanceEvent } from "../choices.js";
 import { invalidateThemeCache } from "../theme.js";
 
 const GameUpsertBody = z.object({
@@ -30,7 +30,7 @@ const GameUpsertBody = z.object({
     .regex(/^[a-z0-9-]+$/),
   title: z.string().min(2).max(100),
   isActive: z.boolean().default(true),
-  config: RoundConfigSchema.partial().optional(),
+  config: RoundConfigObject.partial().optional(),
   previewImage: z.string().max(300).optional().nullable(),
 });
 

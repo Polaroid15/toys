@@ -122,7 +122,7 @@ export const rounds = pgTable(
     gameId: text("game_id")
       .notNull()
       .references(() => games.id),
-    state: varchar("state", { length: 20 }).notNull().default("betting"),
+    state: varchar("state", { length: 20 }).notNull().default("choosing"),
     choiceEndTime: timestamp("choice_end_time", { withTimezone: true }).notNull(),
     iterationsCount: integer("iterations_count").notNull(),
     currentIteration: integer("current_iteration").notNull().default(0),
@@ -150,16 +150,16 @@ export const roundMascots = pgTable(
       .references(() => mascots.id),
     orderNumber: integer("order_number").notNull(),
     points: integer("points").notNull().default(0),
-    totalBet: bigint("total_bet", { mode: "bigint" }).notNull().default(0n),
+    totalChoice: bigint("total_choice", { mode: "bigint" }).notNull().default(0n),
     usersCount: integer("users_count").notNull().default(0),
     isWin: boolean("is_win"),
   },
   (t) => [index("round_mascot_round_idx").on(t.roundId)],
 );
 
-/** Ставки. Идемпотентность по idempotency_key (уникальный индекс). */
-export const bets = pgTable(
-  "bet",
+/** Выбор игрока в раунде. Идемпотентность по idempotency_key (уникальный индекс). */
+export const choices = pgTable(
+  "choice",
   {
     id: bigserial("id", { mode: "number" }).primaryKey(),
     customerId: uuid("customer_id")
@@ -181,9 +181,9 @@ export const bets = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("bet_idempotency_uidx").on(t.idempotencyKey),
-    index("bet_round_idx").on(t.roundId),
-    index("bet_customer_idx").on(t.customerId),
+    uniqueIndex("choice_idempotency_uidx").on(t.idempotencyKey),
+    index("choice_round_idx").on(t.roundId),
+    index("choice_customer_idx").on(t.customerId),
   ],
 );
 

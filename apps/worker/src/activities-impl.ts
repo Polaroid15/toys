@@ -1,7 +1,7 @@
 import { Context } from "@temporalio/activity";
 import {
   applyPointsDelta,
-  computePayouts,
+  computeAwards,
   mergeTheme,
   pickWinner,
   pointsForRound,
@@ -14,8 +14,8 @@ import {
   RoundConfigSchema,
 } from "@toys/shared";
 import {
-  bets,
   buildRoundDto,
+  choices,
   createDb,
   credit,
   type Db,
@@ -82,7 +82,7 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
 
   async function roundInit(
     gameId: string,
-  ): Promise<{ roundId: number; bettingWindowMs: number; config: RoundConfig }> {
+  ): Promise<{ roundId: number; choiceWindowMs: number; config: RoundConfig }> {
     const log = Context.current().log;
     const gameRows = await db.select().from(games).where(eq(games.id, gameId)).limit(1);
     const game = gameRows[0];
@@ -108,8 +108,8 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
       .insert(rounds)
       .values({
         gameId,
-        state: "betting",
-        choiceEndTime: new Date(Date.now() + config.bettingWindowSec * 1000),
+        state: "choosing",
+        choiceEndTime: new Date(Date.now() + config.choiceWindowSec * 1000),
         iterationsCount: config.iterationsCount,
         config,
         workflowId: Context.current().info.workflowExecution?.workflowId ?? "unknown",
@@ -124,7 +124,7 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
     log.info(`round ${roundId} started for ${game.slug}`);
     await publish({ type: "board", gameId, round: await roundDto(roundId) });
 
-    return { roundId, bettingWindowMs: config.bettingWindowSec * 1000, config };
+    return { roundId, choiceWindowMs: config.choiceWindowSec * 1000, config };
   }
 
   async function roundIteration(roundId: number, iterationIndex: number): Promise<void> {
@@ -186,23 +186,23 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
       rmRows.map((r) => ({ mascotId: r.mascotId, points: r.points, orderNumber: r.orderNumber })),
     );
 
-    const betRows = await db
+    const choiceRows = await db
       .select({
-        id: bets.id,
-        customerId: bets.customerId,
-        mascotId: bets.mascotId,
-        amount: bets.amount,
+        id: choices.id,
+        customerId: choices.customerId,
+        mascotId: choices.mascotId,
+        amount: choices.amount,
       })
-      .from(bets)
-      .where(eq(bets.roundId, roundId));
-    const betInputs = betRows.map((b) => ({
-      betId: b.id,
-      customerId: b.customerId,
-      mascotId: Number(b.mascotId),
-      amount: Number(b.amount),
+      .from(choices)
+      .where(eq(choices.roundId, roundId));
+    const choiceInputs = choiceRows.map((c) => ({
+      choiceId: c.id,
+      customerId: c.customerId,
+      mascotId: Number(c.mascotId),
+      amount: Number(c.amount),
     }));
 
-    const { payouts, bank } = computePayouts(betInputs, winnerMascotId ?? -1, config.rtpBps);
+    const { awards, fund } = computeAwards(choiceInputs, winnerMascotId ?? -1, config.rtpBps);
 
     await inTransaction(db, async (tx) => {
       for (const rm of rmRows) {
@@ -211,29 +211,29 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
           .set({ isWin: rm.mascotId === winnerMascotId })
           .where(eq(roundMascots.id, rm.rmId));
       }
-      for (const p of payouts) {
+      for (const a of awards) {
         await tx
-          .update(bets)
-          .set({ awardAmount: BigInt(p.award), isWin: p.isWin })
-          .where(eq(bets.id, p.betId));
+          .update(choices)
+          .set({ awardAmount: BigInt(a.award), isWin: a.isWin })
+          .where(eq(choices.id, a.choiceId));
 
-        if (p.award > 0) {
-          await credit(tx, p.customerId, p.award, p.isRefund ? "Refund" : "Win", {
+        if (a.award > 0) {
+          await credit(tx, a.customerId, a.award, a.isRefund ? "Refund" : "Award", {
             sourceType: "round",
-            sourceId: { roundId, betId: p.betId },
+            sourceId: { roundId, choiceId: a.choiceId },
           });
         }
 
-        // Очки: участие (была ставка) — отдельной записью, победа — отдельно.
-        const award = p.isRefund ? 0 : p.award;
+        // Очки: участие (был выбор) — отдельной записью, победа — отдельно.
+        const award = a.isRefund ? 0 : a.award;
         const participationPts = pointsForRound(config.pointsRule, {
-          hadBet: true,
+          hadChoice: true,
           awardAmount: 0,
         });
-        const winPts = pointsForRound(config.pointsRule, { hadBet: false, awardAmount: award });
+        const winPts = pointsForRound(config.pointsRule, { hadChoice: false, awardAmount: award });
         if (participationPts > 0) {
           await tx.insert(pointsEntries).values({
-            customerId: p.customerId,
+            customerId: a.customerId,
             gameId,
             roundId,
             points: participationPts,
@@ -242,7 +242,7 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
         }
         if (winPts > 0) {
           await tx.insert(pointsEntries).values({
-            customerId: p.customerId,
+            customerId: a.customerId,
             gameId,
             roundId,
             points: winPts,
@@ -256,14 +256,14 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
         .where(eq(rounds.id, roundId));
     });
 
-    for (const customerId of new Set(payouts.map((p) => p.customerId))) {
+    for (const customerId of new Set(awards.map((a) => a.customerId))) {
       const bal = await getBalance(db, customerId);
       await publish({ type: "balance", customerId, balance: Number(bal) });
     }
 
     const dto = await roundDto(roundId);
     await publish({ type: "round-ended", gameId, round: dto, winnerMascotId });
-    log.info(`round ${roundId} finished: winner=${winnerMascotId}, bank=${bank}`);
+    log.info(`round ${roundId} finished: winner=${winnerMascotId}, fund=${fund}`);
     return { winnerMascotId };
   }
 

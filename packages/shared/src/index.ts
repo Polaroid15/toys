@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Состояния раунда (совпадает с Round.state в БД). */
-export const RoundState = z.enum(["betting", "running", "finished"]);
+export const RoundState = z.enum(["choosing", "running", "finished"]);
 export type RoundState = z.infer<typeof RoundState>;
 
 /** Причина начисления очков (PointsEntry.reason). */
@@ -9,16 +9,17 @@ export const PointsReason = z.enum(["participation", "win"]);
 export type PointsReason = z.infer<typeof PointsReason>;
 
 /** Вид движения по ledger (docs/02-architecture.md, правила денег). */
-export const LedgerKind = z.enum(["Bet", "Win", "Purchase", "Gift", "Admin", "Refund"]);
+export const LedgerKind = z.enum(["Choice", "Award", "Purchase", "Gift", "Admin", "Refund"]);
 export type LedgerKind = z.infer<typeof LedgerKind>;
 
 /** Конфигурация варианта игры. Снапшот пишется в round.config при старте. */
-export const RoundConfigSchema = z.object({
-  minBet: z.number().int().positive(),
-  maxBet: z.number().int().positive(),
-  /** RTP в базисных пунктах: 9500 = 95% банка возвращается игрокам */
+/** Базовая схема конфигурации (нужна отдельно для .partial() в админке). */
+export const RoundConfigObject = z.object({
+  minChoice: z.number().int().positive(),
+  maxChoice: z.number().int().positive(),
+  /** доля фонда, возвращаемая игрокам, в базисных пунктах: 9500 = 95% */
   rtpBps: z.number().int().min(0).max(10000),
-  bettingWindowSec: z.number().int().positive(),
+  choiceWindowSec: z.number().int().positive(),
   gapBetweenRoundsSec: z.number().int().min(0),
   iterationsCount: z.number().int().positive(),
   iterationMs: z.number().int().positive(),
@@ -28,13 +29,22 @@ export const RoundConfigSchema = z.object({
     winPointsPerAward: z.number().min(0),
   }),
 });
+
+/** Принимает и старый ключ окна выбора из раундов, начатых до 3.2. */
+export const RoundConfigSchema = z.preprocess((v) => {
+  if (v && typeof v === "object" && "bettingWindowSec" in v) {
+    const { bettingWindowSec: legacy, ...rest } = v as Record<string, unknown>;
+    return { ...rest, choiceWindowSec: legacy };
+  }
+  return v;
+}, RoundConfigObject);
 export type RoundConfig = z.infer<typeof RoundConfigSchema>;
 
 export const DEFAULT_ROUND_CONFIG: RoundConfig = {
-  minBet: 10,
-  maxBet: 10000,
+  minChoice: 10,
+  maxChoice: 10000,
   rtpBps: 9500,
-  bettingWindowSec: 45,
+  choiceWindowSec: 45,
   gapBetweenRoundsSec: 3,
   iterationsCount: 10,
   iterationMs: 2000,
@@ -94,7 +104,7 @@ export const MascotDto = z.object({
   imageUrl: z.string(),
   orderNumber: z.number(),
   points: z.number(),
-  totalBet: z.number(),
+  totalChoice: z.number(),
   usersCount: z.number(),
   isWin: z.boolean().nullable(),
 });
@@ -119,7 +129,7 @@ export const MeResponse = z.object({
   balance: z.number(),
   totalPoints: z.number(),
   roundsPlayed: z.number(),
-  bestWin: z.number(),
+  bestPrize: z.number(),
   isAdmin: z.boolean(),
 });
 export type MeResponse = z.infer<typeof MeResponse>;

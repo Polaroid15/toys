@@ -129,11 +129,11 @@ export async function fetchActiveRound(slug: string): Promise<RoundDto | null> {
   return res.round;
 }
 
-export async function placeBet(
+export async function makeChoice(
   slug: string,
   input: { roundId: number; mascotId: number; amount: number; idempotencyKey: string },
-): Promise<{ betId: number; balance: number; duplicate: boolean }> {
-  return call(`/games/${slug}/bets`, { method: "POST", body: JSON.stringify(input) });
+): Promise<{ choiceId: number; balance: number; duplicate: boolean }> {
+  return call(`/games/${slug}/choices`, { method: "POST", body: JSON.stringify(input) });
 }
 
 export async function fetchLeaderboard(): Promise<LeaderboardResponse> {

@@ -1,6 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import type { Db } from "./client.js";
-import { bets, rounds } from "./schema.js";
+import { choices, rounds } from "./schema.js";
 import { credit, inTransaction } from "./wallet.js";
 
 export type ForceFinishResult = { refunded: number; wasFinished: boolean };
@@ -17,14 +17,22 @@ export async function forceFinishRound(db: Db, roundId: number): Promise<ForceFi
   }
 
   const betRows = await db
-    .select({ id: bets.id, customerId: bets.customerId, amount: bets.amount, isWin: bets.isWin })
-    .from(bets)
-    .where(and(eq(bets.roundId, roundId), isNull(bets.isWin)));
+    .select({
+      id: choices.id,
+      customerId: choices.customerId,
+      amount: choices.amount,
+      isWin: choices.isWin,
+    })
+    .from(choices)
+    .where(and(eq(choices.roundId, roundId), isNull(choices.isWin)));
 
   const affected = new Set<string>();
   await inTransaction(db, async (tx) => {
     for (const b of betRows) {
-      await tx.update(bets).set({ awardAmount: b.amount, isWin: false }).where(eq(bets.id, b.id));
+      await tx
+        .update(choices)
+        .set({ awardAmount: b.amount, isWin: false })
+        .where(eq(choices.id, b.id));
       await credit(tx, b.customerId, Number(b.amount), "Refund", {
         sourceType: "force_finish",
         sourceId: { roundId, betId: b.id },

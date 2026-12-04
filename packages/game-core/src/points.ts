@@ -16,10 +16,10 @@ export const DEFAULT_POINTS_RULE: PointsRule = {
 
 export function pointsForRound(
   rule: PointsRule,
-  args: { hadBet: boolean; awardAmount: number },
+  args: { hadChoice: boolean; awardAmount: number },
 ): number {
   let points = 0;
-  if (args.hadBet) {
+  if (args.hadChoice) {
     points += rule.participationPoints;
   }
   if (args.awardAmount > 0) {

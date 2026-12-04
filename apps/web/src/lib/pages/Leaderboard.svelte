@@ -30,7 +30,7 @@
     <Trophy size={40} strokeWidth={1.25} class="text-brand" />
     <p class="text-sm text-text-dim">
       Никто ещё не набрал {board.minPoints} очков.<br />
-      Сделай первую ставку — и стань первым!
+      Сделай первый прогноз — и стань первым!
     </p>
   </div>
 {:else}

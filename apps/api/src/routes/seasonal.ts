@@ -12,7 +12,7 @@ import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth.js";
-import { publishBalanceEvent } from "../bets.js";
+import { publishBalanceEvent } from "../choices.js";
 import { getActiveEvent } from "../theme.js";
 
 const GIFT_FLAG = "gift";

@@ -1,6 +1,6 @@
 import type { MeResponse } from "@toys/shared";
 import type { Db } from "@toys/store";
-import { bets, customers, getBalance, pointsEntries } from "@toys/store";
+import { choices, customers, getBalance, pointsEntries } from "@toys/store";
 import { and, countDistinct, eq, max, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -26,13 +26,13 @@ export function registerMeRoutes(app: FastifyInstance, db: Db): void {
         .from(pointsEntries)
         .where(eq(pointsEntries.customerId, customerId)),
       db
-        .select({ rounds: countDistinct(bets.roundId) })
-        .from(bets)
-        .where(eq(bets.customerId, customerId)),
+        .select({ rounds: countDistinct(choices.roundId) })
+        .from(choices)
+        .where(eq(choices.customerId, customerId)),
       db
-        .select({ best: max(bets.awardAmount) })
-        .from(bets)
-        .where(and(eq(bets.customerId, customerId), eq(bets.isWin, true))),
+        .select({ best: max(choices.awardAmount) })
+        .from(choices)
+        .where(and(eq(choices.customerId, customerId), eq(choices.isWin, true))),
     ]);
 
     return {
@@ -42,7 +42,7 @@ export function registerMeRoutes(app: FastifyInstance, db: Db): void {
       balance: Number(balance),
       totalPoints: pointsRows[0]?.total ?? 0,
       roundsPlayed: playRows[0]?.rounds ?? 0,
-      bestWin: Number(bestWinRows[0]?.best ?? 0n),
+      bestPrize: Number(bestWinRows[0]?.best ?? 0n),
       isAdmin: req.customer?.isAdmin ?? false,
     };
   });

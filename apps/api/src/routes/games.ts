@@ -5,8 +5,8 @@ import { and, desc, eq, ne } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth.js";
-import { placeBet } from "../bets.js";
 import { getCcu } from "../ccu.js";
+import { makeChoice } from "../choices.js";
 
 export function registerGameRoutes(app: FastifyInstance, db: Db): void {
   app.get("/games", async (): Promise<{ games: GameDto[] }> => {
@@ -61,7 +61,7 @@ export function registerGameRoutes(app: FastifyInstance, db: Db): void {
     },
   );
 
-  const BetBody = z.object({
+  const ChoiceBody = z.object({
     roundId: z.number().int().positive(),
     mascotId: z.number().int().positive(),
     amount: z.number().int().positive(),
@@ -70,13 +70,13 @@ export function registerGameRoutes(app: FastifyInstance, db: Db): void {
 
   app.post("/games/:slug/bets", { preHandler: requireAuth }, async (req, reply) => {
     const { slug } = req.params as { slug: string };
-    const parsed = BetBody.safeParse(req.body);
+    const parsed = ChoiceBody.safeParse(req.body);
     if (!parsed.success) {
       return reply
         .code(400)
         .send({ code: "invalid_request", message: parsed.error.issues[0]?.message });
     }
-    const result = await placeBet(db, slug, req.customer?.customerId as string, parsed.data);
+    const result = await makeChoice(db, slug, req.customer?.customerId as string, parsed.data);
     if (result.ok === false) {
       return reply.code(result.status).send({ code: result.code, message: result.message });
     }

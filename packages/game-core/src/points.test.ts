@@ -8,19 +8,19 @@ import {
 
 describe("pointsForRound", () => {
   it("участие без выигрыша = participation points", () => {
-    expect(pointsForRound(DEFAULT_POINTS_RULE, { hadBet: true, awardAmount: 0 })).toBe(10);
+    expect(pointsForRound(DEFAULT_POINTS_RULE, { hadChoice: true, awardAmount: 0 })).toBe(10);
   });
 
   it("участие + победа = 10 + round(award)", () => {
-    expect(pointsForRound(DEFAULT_POINTS_RULE, { hadBet: true, awardAmount: 123.4 })).toBe(133);
+    expect(pointsForRound(DEFAULT_POINTS_RULE, { hadChoice: true, awardAmount: 123.4 })).toBe(133);
   });
 
   it("без ставки очков нет (даже при award — невозможная ситуация, но безопасно)", () => {
-    expect(pointsForRound(DEFAULT_POINTS_RULE, { hadBet: false, awardAmount: 0 })).toBe(0);
+    expect(pointsForRound(DEFAULT_POINTS_RULE, { hadChoice: false, awardAmount: 0 })).toBe(0);
   });
 
   it("win с award=0 и ставкой = только participation", () => {
-    expect(pointsForRound(DEFAULT_POINTS_RULE, { hadBet: true, awardAmount: 0.2 })).toBe(10);
+    expect(pointsForRound(DEFAULT_POINTS_RULE, { hadChoice: true, awardAmount: 0.2 })).toBe(10);
   });
 });
 

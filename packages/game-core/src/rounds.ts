@@ -1,73 +1,79 @@
 /**
- * Чистая доменная логика раунда: ставки, выплаты, победитель, очки.
+ * Чистая доменная логика раунда: выбор, призы, победитель, очки.
  * Никакого I/O — всё проверяется юнит-тестами (правила денег, docs/02).
  * Все суммы — целые минорные единицы (Stars).
  */
 
-export type BetInput = {
-  betId: number;
+export type ChoiceInput = {
+  choiceId: number;
   customerId: string;
   mascotId: number;
   amount: number;
 };
 
-export type Payout = {
-  betId: number;
+export type AwardResult = {
+  choiceId: number;
   customerId: string;
-  /** выплата игроку (0 для проигравших); всегда целая */
+  /** приз игроку (0 — если не угадал); всегда целое */
   award: number;
-  /** true — ставка выиграла; false — проиграла (включая возврат) */
+  /** true — прогноз угадан */
   isWin: boolean;
-  /** возврат ставки без выигрыша (победитель не определён) */
+  /** возврат поддержки (победитель не определён) */
   isRefund: boolean;
 };
 
 /**
- * Паримутюш с RTP: банк делится между поставившими на победителя
- * пропорционально ставкам, rtpBps/10000 от банка возвращается игрокам,
- * остаток — доход дома. Суммы floor'ятся (копейки остаются дому).
+ * Призовой фонд делится между теми, кто поддержал победителя,
+ * пропорционально объёму поддержки. rtpBps/10000 фонда возвращается
+ * игрокам, остаток — доля платформы. Суммы floor'ятся.
  *
- * Если на победителя никто не поставил — полный возврат всем.
+ * Если победителя не поддержал никто — полный возврат всем.
  */
-export function computePayouts(
-  bets: BetInput[],
+export function computeAwards(
+  choices: ChoiceInput[],
   winnerMascotId: number,
   rtpBps: number,
-): { payouts: Payout[]; bank: number; houseMargin: number } {
-  const bank = bets.reduce((sum, b) => sum + b.amount, 0);
-  if (bets.length === 0) {
-    return { payouts: [], bank: 0, houseMargin: 0 };
+): { awards: AwardResult[]; fund: number; platformShare: number } {
+  const fund = choices.reduce((sum, c) => sum + c.amount, 0);
+  if (choices.length === 0) {
+    return { awards: [], fund: 0, platformShare: 0 };
   }
 
-  const winnerPool = bets
-    .filter((b) => b.mascotId === winnerMascotId)
-    .reduce((sum, b) => sum + b.amount, 0);
+  const winnerPool = choices
+    .filter((c) => c.mascotId === winnerMascotId)
+    .reduce((sum, c) => sum + c.amount, 0);
 
   if (winnerPool === 0) {
-    // Победителя не угадал никто — возврат ставок.
+    // Победителя не поддержал никто — возврат поддержки.
     return {
-      payouts: bets.map((b) => ({
-        betId: b.betId,
-        customerId: b.customerId,
-        award: b.amount,
+      awards: choices.map((c) => ({
+        choiceId: c.choiceId,
+        customerId: c.customerId,
+        award: c.amount,
         isWin: false,
         isRefund: true,
       })),
-      bank,
-      houseMargin: 0,
+      fund,
+      platformShare: 0,
     };
   }
 
-  const payouts = bets.map((b) => {
-    if (b.mascotId !== winnerMascotId) {
-      return { betId: b.betId, customerId: b.customerId, award: 0, isWin: false, isRefund: false };
+  const awards = choices.map((c) => {
+    if (c.mascotId !== winnerMascotId) {
+      return {
+        choiceId: c.choiceId,
+        customerId: c.customerId,
+        award: 0,
+        isWin: false,
+        isRefund: false,
+      };
     }
-    const award = Math.floor((b.amount * bank * rtpBps) / 10000 / winnerPool);
-    return { betId: b.betId, customerId: b.customerId, award, isWin: true, isRefund: false };
+    const award = Math.floor((c.amount * fund * rtpBps) / 10000 / winnerPool);
+    return { choiceId: c.choiceId, customerId: c.customerId, award, isWin: true, isRefund: false };
   });
 
-  const paidOut = payouts.reduce((sum, p) => sum + p.award, 0);
-  return { payouts, bank, houseMargin: bank - paidOut };
+  const paidOut = awards.reduce((sum, a) => sum + a.award, 0);
+  return { awards, fund, platformShare: fund - paidOut };
 }
 
 export type RoundMascotLike = {
@@ -94,14 +100,14 @@ export function pickWinner(mascots: RoundMascotLike[]): number | null {
 }
 
 export type RoundTimingInput = {
-  state: "betting" | "running" | "finished";
+  state: "choosing" | "running" | "finished";
   choiceEndTime: number;
   now: number;
 };
 
-/** Ставка принимается только в окне приёма. */
-export function canAcceptBet(timing: RoundTimingInput): boolean {
-  return timing.state === "betting" && timing.now < timing.choiceEndTime;
+/** Выбор принимается только в окне выбора. */
+export function canAcceptChoice(timing: RoundTimingInput): boolean {
+  return timing.state === "choosing" && timing.now < timing.choiceEndTime;
 }
 
 export type PointsDelta = {

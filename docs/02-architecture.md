@@ -55,20 +55,20 @@ content/     контент-паки: варианты игры и ивенто�
 - Реконнект: клиент `reconnection: true` с backoff; после реконнекта —
   один REST-запрос `GET /rounds/active` для синхронизации состояния.
 - Слабый интернет: heartbeat 15 s, фолбэк polling включён (отключить —
-  только при появлении sticky sessions), в оффлайне UI не принимает ставки.
+  только при появлении sticky sessions), в оффлайне UI не принимает прогнозы.
 
 ## Temporal: что воркфлоу, что нет
 
 **Правило скоупа:** Temporal — только durable-логика с таймерами/ретраями.
 HTTP-ручки и realtime — обычный api-сервис.
 
-| Workflow                   | Что делает                                                                                                                                          | Долгота       |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `RoundWorkflow`            | спит до конца окна ставок → цикл итераций (activity начисляет очки, эмитит события) → финализация: победитель, выплаты через Wallet → `round:ended` | минуты        |
-| `SeasonalEventWorkflow`    | таймер до старта → включить тему/флаги → середина: статистика → таймер до конца → выключить, отчёт вовлечённости                                    | недели        |
-| `DailyLeaderboardSchedule` | Temporal Schedule (cron): в полночь фиксирует период, начисляет призы через Wallet                                                                  | ежедневно     |
-| `PaymentCreditWorkflow`    | вебхук Stars → идемпотентное зачисление (уникальный charge_id), ретраи при сбоях                                                                    | секунды       |
-| `ReminderWorkflow`         | напоминания о входе с учётом тихих часов                                                                                                            | по расписанию |
+| Workflow                   | Что делает                                                                                                                                             | Долгота       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
+| `RoundWorkflow`            | спит до конца окна прогнозов → цикл итераций (activity начисляет очки, эмитит события) → финализация: победитель, выплаты через Wallet → `round:ended` | минуты        |
+| `SeasonalEventWorkflow`    | таймер до старта → включить тему/флаги → середина: статистика → таймер до конца → выключить, отчёт вовлечённости                                       | недели        |
+| `DailyLeaderboardSchedule` | Temporal Schedule (cron): в полночь фиксирует период, начисляет призы через Wallet                                                                     | ежедневно     |
+| `PaymentCreditWorkflow`    | вебхук Stars → идемпотентное зачисление (уникальный charge_id), ретраи при сбоях                                                                       | секунды       |
+| `ReminderWorkflow`         | напоминания о входе с учётом тихих часов                                                                                                               | по расписанию |
 
 **Discipline (проверяет ревьюер-агент):**
 
@@ -94,7 +94,7 @@ UserBalance(customer_id, currency_id, balance bigint)           -- минорн�
 
 -- журнал операций с балансом (append-only, источник истины)
 LedgerEntry(id bigserial, customer_id, amount bigint, balance_after bigint,
-            kind varchar,                                       -- Bet, Win, Purchase, Gift, Admin
+            kind varchar,                                       -- Choice, Award, Purchase, Gift, Admin
             source_type, source_id, created_at)
 
 -- игра: вариант («борда») = набор маскотов + своя конфигурация и тема
@@ -106,11 +106,11 @@ Mascot(id, game_id fk, title, ticket, image_id, is_available)
 BotSettings(game_id unique, enabled, bots_count, bet_min, bet_max,
             win_bias_bps,     -- вероятность, с которой бот «угадывает» победителя
             activity_window jsonb)
-Round(id bigserial, game_id, state varchar,                     -- Betting, Running, Finished
+Round(id bigserial, game_id, state varchar,                     -- Choosing, Running, Finished
       choice_end_time, result_iterations_count, started_at, finished_at,
       workflow_id varchar)                                      -- связь с Temporal
 RoundMascot(round_id, mascot_id, order_number, points, total_bet, users_count, is_win)
-Bet(id bigserial, customer_id, round_id, mascot_id, amount bigint, award_amount bigint,
+Choice(id bigserial, customer_id, round_id, mascot_id, amount bigint, award_amount bigint,
     is_win, idempotency_key unique, created_at)
 
 -- очки для лидерборда (append-only; лидерборд = SUM по всем вариантам)
@@ -132,9 +132,9 @@ FeatureFlag(code pk, is_enabled bool, required_event_code varchar null, payload 
 ### Деньги — жёсткие правила
 
 1. Баланс меняется **только** через `Wallet` (в api, поверх `game-core`):
-   одна транзакция БД = вставка `LedgerEntry` + обновление баланса с
+   одна транзакция БД = впрогноз `LedgerEntry` + обновление баланса с
    проверкой `balance >= 0`. Из activity выплаты идут через ту же функцию.
-2. Ставка идемпотентна по `idempotency_key` (клиент генерирует UUID на действие).
+2. Прогноз идемпотентна по `idempotency_key` (клиент генерирует UUID на действие).
 3. Суммы и шансы считаются на сервере (`game-core`); клиент присылает только
    «на какого маскота» и `idempotency_key`.
 4. Только целые минорные единицы (`bigint` в TS, `bigint`/`numeric` в PG).
@@ -183,7 +183,7 @@ FeatureFlag(code pk, is_enabled bool, required_event_code varchar null, payload 
 - Инвойс через Bot API (grammY, `sendInvoice`, currency `XTR`).
 - Webhook `successful_payment` → `PaymentCreditWorkflow` → идемпотентно
   (уникальный `telegram_payment_charge_id`) → `Wallet.Credit(kind=Purchase)`.
-- Повторная доставка вебхука безопасна по определению.
+- Повторная допрогноз вебхука безопасна по определению.
 
 ## Варианты игры («борды»)
 
@@ -196,16 +196,16 @@ FeatureFlag(code pk, is_enabled bool, required_event_code varchar null, payload 
 - **Изоляция:** раунды, лидерборды (опционально: общий или per-вариант),
   статистика — все ведутся по `game_id`. `RoundWorkflow` получает `gameId`
   при старте и всю конфигурацию читает из снапшота (детерминизм!).
-- **Конфигурация варианта** (`Game.config`): лимиты ставок, RTP (в bps),
+- **Конфигурация варианта** (`Game.config`): лимиты прогнозов, RTP (в bps),
   число итераций, длительность фаз, включённость ботов.
 - **Контент-пак варианта** — `content/variants/<slug>/`: картинки маскотов
   (WebP/AVIF), палитра, звуки. Создание нового варианта = контент + запись
   в БД через админку, без кода.
 - **Боты-наполнители** (`BotSettings` per вариант): чтобы раунды не выглядели
-  пустыми на малой аудитории. Настраиваются: количество, диапазон ставок,
+  пустыми на малой аудитории. Настраиваются: количество, диапазон прогнозов,
   `win_bias_bps` (насколько бот «угадывает» — по умолчанию честный random),
-  окно активности. Боты не получают реальных выплат: их ставки входят в банк
-  по общим правилам, award бота остаётся в банке (рассчитывается в game-core).
+  окно активности. Боты не получают реальных выплат: их прогнозы входят в призовой фонд
+  по общим правилам, award бота остаётся в призовой фонде (рассчитывается в game-core).
 
 ## Админ-панель (`apps/admin`)
 
@@ -233,9 +233,9 @@ initData → whitelist `ADMIN_TELEGRAM_IDS` → JWT с admin-claim. Открыв
 
 - _Аудитория:_ DAU/WAU/MAU, retention D1/D7/D30 по когортам, новые vs вернувшиеся,
   длительность сессий, CCU по часам (тепловая карта).
-- _Игра:_ раунды/день, ставки на раунд, средний размер ставки, распределение
+- _Игра:_ раунды/день, прогнозы на раунд, средний размер прогнозы, распределение
   выбора по маскотам (популярность), win-rate по маскотам (дрейф честности),
-  фактический house edge vs конфиг (GGR), крупнейшие выигрыши.
+  фактический house edge vs конфиг (GGR), крупнейшие призи.
 - _Экономика:_ обороты ledger по kind, суммарный баланс игроков (float),
   покупки Stars (кол-во/выручка), конверсия в платящих, ARPU/ARPPU,
   использование LossBack.

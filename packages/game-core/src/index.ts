@@ -7,11 +7,11 @@ export {
   rankLeaderboard,
 } from "./points.js";
 export {
+  type AwardResult,
   applyPointsDelta,
-  type BetInput,
-  canAcceptBet,
-  computePayouts,
-  type Payout,
+  type ChoiceInput,
+  canAcceptChoice,
+  computeAwards,
   type PointsDelta,
   pickWinner,
   type RoundTimingInput,

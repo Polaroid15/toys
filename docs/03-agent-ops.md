@@ -15,7 +15,7 @@
 **Чеклист ревьюер-агента (блокирующие пункты):**
 
 - _Деньги:_ изменение баланса только через Wallet; ledger append-only;
-  целые минорные единицы; идемпотентность ставок/зачислений; нет float.
+  целые минорные единицы; идемпотентность прогнозов/зачислений; нет float.
 - _Temporal:_ детерминизм workflow (нет `Date.now`/`Math.random`/I/O внутри
   workflow); I/O только в activities с ретраями; версионирование долгих
   workflow через patching; идемпотентные activities.
@@ -34,7 +34,7 @@
 | Sentry                                     | SaaS                            | стектрейсы Node + Svelte с сорс-мапами, API для агента                     |
 | Healthchecks                               | `/health/live`, `/health/ready` | быстрый пульс api и worker                                                 |
 
-Бизнес-метрики обязательны (не только технические): `bets_total`,
+Бизнес-метрики обязательны (не только технические): `choices_total`,
 `rounds_finished_total`, `ccu` (socket.io connections), `wallet_credit/debit_total`
 по `kind`, `event_feature_usage_total{feature}` — по ним агент видит и баги,
 и вовлечённость в ивенты.

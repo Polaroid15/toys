@@ -53,7 +53,7 @@
       <div>
         <div class="font-medium">{me.username ?? "Игрок"}</div>
         <div class="text-xs text-text-dim">
-          {me.totalPoints} очков · {me.roundsPlayed} раундов · лучший выигрыш {me.bestWin}
+          {me.totalPoints} очков · {me.roundsPlayed} раундов · лучший приз {me.bestPrize}
         </div>
       </div>
     </div>

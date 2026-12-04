@@ -1,53 +1,54 @@
 import { describe, expect, it } from "vitest";
 import {
   applyPointsDelta,
-  type BetInput,
-  canAcceptBet,
-  computePayouts,
+  type ChoiceInput,
+  canAcceptChoice,
+  computeAwards,
   pickWinner,
 } from "./rounds.js";
 
-const bets: BetInput[] = [
-  { betId: 1, customerId: "u1", mascotId: 10, amount: 100 },
-  { betId: 2, customerId: "u2", mascotId: 10, amount: 300 },
-  { betId: 3, customerId: "u3", mascotId: 20, amount: 200 },
+const choices: ChoiceInput[] = [
+  { choiceId: 1, customerId: "u1", mascotId: 10, amount: 100 },
+  { choiceId: 2, customerId: "u2", mascotId: 10, amount: 300 },
+  { choiceId: 3, customerId: "u3", mascotId: 20, amount: 200 },
 ];
 
-describe("computePayouts", () => {
-  it("паримутюш: банк 600, победил маскот 10, RTP 95% → u1: 142, u2: 428, дом: 30", () => {
-    const { payouts, bank, houseMargin } = computePayouts(bets, 10, 9500);
-    expect(bank).toBe(600);
-    // u1: floor(100 * 600 * 0.95 / 400) = 142; u2: floor(300 * 570 / 400) = 427
-    const u1 = payouts.find((p) => p.betId === 1);
-    const u2 = payouts.find((p) => p.betId === 2);
-    const u3 = payouts.find((p) => p.betId === 3);
-    expect(u1?.award).toBe(Math.floor((100 * 600 * 9500) / 10000 / 400));
-    expect(u2?.award).toBe(Math.floor((300 * 600 * 9500) / 10000 / 400));
-    expect(u3?.award).toBe(0);
-    expect(u1?.isWin).toBe(true);
-    expect(u3?.isWin).toBe(false);
-    expect(paid(payouts) + houseMargin).toBe(600);
-    expect(houseMargin).toBe(600 - 570 + 1); // floor-остатки уходят дому
+describe("computeAwards", () => {
+  it("фонд 600, победил маскот 10, RTP 95% → призы по долям, платформе остаток", () => {
+    const { awards, fund, platformShare } = computeAwards(choices, 10, 9500);
+    expect(fund).toBe(600);
+    const a1 = awards.find((a) => a.choiceId === 1);
+    const a2 = awards.find((a) => a.choiceId === 2);
+    const a3 = awards.find((a) => a.choiceId === 3);
+    expect(a1?.award).toBe(Math.floor((100 * 600 * 9500) / 10000 / 400));
+    expect(a2?.award).toBe(Math.floor((300 * 600 * 9500) / 10000 / 400));
+    expect(a3?.award).toBe(0);
+    expect(a1?.isWin).toBe(true);
+    expect(a3?.isWin).toBe(false);
+    const paid = awards.reduce((s, a) => s + a.award, 0);
+    expect(paid + platformShare).toBe(600);
+    expect(platformShare).toBe(600 - 570 + 1); // floor-остатки остаются платформе
   });
 
-  it(" RTP 10000 — выплаты без маржи", () => {
-    const { payouts, houseMargin } = computePayouts(bets, 10, 10000);
-    expect(paid(payouts)).toBe(600);
-    expect(houseMargin).toBe(0);
+  it("RTP 10000 — призы без доли платформы", () => {
+    const { awards, platformShare } = computeAwards(choices, 10, 10000);
+    const paid = awards.reduce((s, a) => s + a.award, 0);
+    expect(paid).toBe(600);
+    expect(platformShare).toBe(0);
   });
 
-  it("на победителя никто не поставил — полный возврат", () => {
-    const { payouts, houseMargin } = computePayouts(bets, 99, 9500);
-    expect(
-      payouts.every((p) => p.isRefund && p.award === bets.find((b) => b.betId === p.betId)?.amount),
-    ).toBe(true);
-    expect(houseMargin).toBe(0);
+  it("победителя никто не поддержал — полный возврат", () => {
+    const { awards, platformShare } = computeAwards(choices, 99, 9500);
+    expect(awards.every((a) => a.isRefund)).toBe(true);
+    const paid = awards.reduce((s, a) => s + a.award, 0);
+    expect(paid).toBe(600);
+    expect(platformShare).toBe(0);
   });
 
-  it("пустой список ставок — пустой результат", () => {
-    const { payouts, bank } = computePayouts([], 10, 9500);
-    expect(payouts).toHaveLength(0);
-    expect(bank).toBe(0);
+  it("пустой список выбора — пустой результат", () => {
+    const { awards, fund } = computeAwards([], 10, 9500);
+    expect(awards).toHaveLength(0);
+    expect(fund).toBe(0);
   });
 });
 
@@ -76,14 +77,14 @@ describe("pickWinner", () => {
   });
 });
 
-describe("canAcceptBet", () => {
-  it("принимается в окне ставок до дедлайна", () => {
-    expect(canAcceptBet({ state: "betting", choiceEndTime: 1000, now: 999 })).toBe(true);
+describe("canAcceptChoice", () => {
+  it("принимается в окне выбора до дедлайна", () => {
+    expect(canAcceptChoice({ state: "choosing", choiceEndTime: 1000, now: 999 })).toBe(true);
   });
   it("после дедлайна и в других состояниях — нет", () => {
-    expect(canAcceptBet({ state: "betting", choiceEndTime: 1000, now: 1000 })).toBe(false);
-    expect(canAcceptBet({ state: "running", choiceEndTime: 1000, now: 500 })).toBe(false);
-    expect(canAcceptBet({ state: "finished", choiceEndTime: 1000, now: 500 })).toBe(false);
+    expect(canAcceptChoice({ state: "choosing", choiceEndTime: 1000, now: 1000 })).toBe(false);
+    expect(canAcceptChoice({ state: "running", choiceEndTime: 1000, now: 500 })).toBe(false);
+    expect(canAcceptChoice({ state: "finished", choiceEndTime: 1000, now: 500 })).toBe(false);
   });
 });
 
@@ -104,7 +105,3 @@ describe("applyPointsDelta", () => {
     expect(mascots[0]?.points).toBe(10); // исходник не мутируется
   });
 });
-
-function paid(payouts: { award: number }[]): number {
-  return payouts.reduce((s, p) => s + p.award, 0);
-}
