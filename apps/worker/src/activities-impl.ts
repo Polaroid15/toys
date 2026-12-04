@@ -23,6 +23,7 @@ import {
   type Db,
   games,
   getBalance,
+  featureFlags,
   inTransaction,
   mascots,
   pointsEntries,
@@ -31,7 +32,7 @@ import {
   seasonalEvents,
   forceFinishRound as storeForceFinish,
 } from "@toys/store";
-import { and, asc, eq, like } from "drizzle-orm";
+import { and, asc, desc, eq, gte, like, sql } from "drizzle-orm";
 import Redis from "ioredis";
 
 export interface RoundActivitiesDeps {
@@ -454,11 +455,63 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
     return Math.abs(h) + 1;
   }
 
+  /** Раздача призов топ-3 за вчера (flag leaderboard_prizes). Боты исключены. */
+  async function awardDailyPrizes(): Promise<{ paid: number }> {
+    const log = Context.current().log;
+    const flagRows = await db
+      .select()
+      .from(featureFlags)
+      .where(eq(featureFlags.code, "leaderboard_prizes"))
+      .limit(1);
+    const flag = flagRows[0];
+    if (!flag?.isEnabled) {
+      log.info("leaderboard prizes disabled");
+      return { paid: 0 };
+    }
+    const prizes = ((flag.payload as { prizes?: number[] } | undefined)?.prizes ?? []).slice(0, 3);
+    if (prizes.length === 0) {
+      return { paid: 0 };
+    }
+    const dayStart = new Date(Date.now() - 86_400_000);
+    dayStart.setUTCHours(0, 0, 0, 0);
+
+    const top = await db
+      .select({
+        customerId: pointsEntries.customerId,
+        total: sql<number>`sum(${pointsEntries.points})::int`,
+      })
+      .from(pointsEntries)
+      .innerJoin(customers, eq(customers.id, pointsEntries.customerId))
+      .where(and(eq(customers.isBot, false), gte(pointsEntries.createdAt, dayStart)))
+      .groupBy(pointsEntries.customerId)
+      .orderBy(desc(sql`sum(${pointsEntries.points})`))
+      .limit(prizes.length);
+
+    let paid = 0;
+    for (let i = 0; i < top.length; i++) {
+      const entry = top[i];
+      const amount = prizes[i];
+      if (!entry || !amount || amount <= 0) {
+        continue;
+      }
+      await inTransaction(db, async (tx) => {
+        await credit(tx, entry.customerId, amount, "Award", {
+          sourceType: "leaderboard_daily",
+          sourceId: { place: i + 1, points: entry.total },
+        });
+      });
+      paid++;
+      log.info(`leaderboard prize ${i + 1} place: +${amount}`);
+    }
+    return { paid };
+  }
+
   return {
     roundInit,
     roundIteration,
     roundFinalize,
     botWave,
+    awardDailyPrizes,
     seasonalDelays,
     activateEvent,
     deactivateEvent,

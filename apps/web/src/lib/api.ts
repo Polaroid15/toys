@@ -136,8 +136,8 @@ export async function makeChoice(
   return call(`/games/${slug}/choices`, { method: "POST", body: JSON.stringify(input) });
 }
 
-export async function fetchLeaderboard(): Promise<LeaderboardResponse> {
-  return call<LeaderboardResponse>("/leaderboard");
+export async function fetchLeaderboard(period: "day" | "all" = "all"): Promise<LeaderboardResponse> {
+  return call<LeaderboardResponse>(`/leaderboard?period=${period}`);
 }
 
 export async function updateUsername(username: string): Promise<void> {

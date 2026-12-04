@@ -18,8 +18,22 @@
   const MEDALS: Record<number, string> = { 1: "I", 2: "II", 3: "III" };
 </script>
 
-<h1 class="mb-1 text-xl font-semibold">Лидерборд</h1>
-<p class="mb-4 text-xs text-text-dim">Всё время · порог {board?.minPoints ?? 200} очков</p>
+<h1 class="mb-2 text-xl font-semibold">Лидерборд</h1>
+<div class="mb-3 flex gap-2">
+  {#each [["all", "Всё время"], ["day", "Сегодня"]] as [key, label] (key)}
+    <button
+      type="button"
+      class="rounded-full px-3 py-1 text-xs {period === key ? 'bg-brand text-bg font-semibold' : 'bg-surface-raised text-text-dim'}"
+      onclick={() => {
+        period = key as "day" | "all";
+        void load(period);
+      }}
+    >
+      {label}
+    </button>
+  {/each}
+  <span class="ml-auto self-center text-xs text-text-dim">порог {board?.minPoints ?? 200} очков</span>
+</div>
 
 {#if error}
   <p class="text-sm text-red-400">{error}</p>

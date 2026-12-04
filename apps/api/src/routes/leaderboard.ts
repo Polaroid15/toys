@@ -1,8 +1,9 @@
 import { rankLeaderboard } from "@toys/game-core";
 import { LEADERBOARD_MIN_POINTS_DEFAULT, LeaderboardResponse } from "@toys/shared";
+import { z } from "zod";
 import type { Db } from "@toys/store";
 import { customers, pointsEntries } from "@toys/store";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { requireAuth } from "../auth.js";
 
@@ -13,6 +14,8 @@ export function registerLeaderboardRoutes(app: FastifyInstance, db: Db): void {
     async (req): Promise<LeaderboardResponse> => {
       const customerId = req.customer?.customerId as string;
       const minPoints = LEADERBOARD_MIN_POINTS_DEFAULT; // Этап 3: из FeatureFlag
+      const period = z.enum(["day", "all"]).default("all").catch("all").parse((req.query as { period?: string }).period);
+      const periodStart = period === "day" ? new Date(new Date().toISOString().slice(0, 10)) : null;
 
       const rows = await db
         .select({
@@ -22,7 +25,12 @@ export function registerLeaderboardRoutes(app: FastifyInstance, db: Db): void {
         })
         .from(pointsEntries)
         .innerJoin(customers, eq(customers.id, pointsEntries.customerId))
-        .where(eq(customers.isBot, false)) // боты не попадают в таблицу
+        .where(
+          and(
+            eq(customers.isBot, false), // боты не попадают в таблицу
+            ...(periodStart ? [gte(pointsEntries.createdAt, periodStart)] : []),
+          ),
+        )
         .groupBy(pointsEntries.customerId, customers.username)
         .orderBy(desc(sql`sum(${pointsEntries.points})`))
         .limit(100);

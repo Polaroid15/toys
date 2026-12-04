@@ -11,6 +11,7 @@ import {
   roundFinalize,
   roundInit,
   roundIteration,
+  awardDailyPrizes,
   seasonalDelays,
 } from "./activities.js";
 
@@ -32,6 +33,7 @@ async function run(): Promise<void> {
       roundIteration,
       roundFinalize,
       botWave,
+      awardDailyPrizes,
       forceFinishRound,
       seasonalDelays,
       activateEvent,
@@ -41,6 +43,7 @@ async function run(): Promise<void> {
 
   await ensureGameLoops(address, dbUrl);
   await ensureSeasonalWorkflows(address, dbUrl);
+  await ensureLeaderboardSchedule(address);
 
   await worker.run();
   await connection.close();
@@ -109,6 +112,27 @@ async function ensureSeasonalWorkflows(address: string, dbUrl: string): Promise<
     }
   } finally {
     await pool.end();
+  }
+}
+
+/** Temporal Schedule: ежедневная раздача призов в 00:05 UTC. */
+async function ensureLeaderboardSchedule(address: string): Promise<void> {
+  const client = new Client({ connection: await NativeConnection.connect({ address }) });
+  try {
+    await client.schedule.create({
+      scheduleId: "leaderboard-daily-prizes",
+      spec: { cronExpressions: ["5 0 * * *"] },
+      action: {
+        type: "startWorkflow",
+        workflowType: "dailyPrizesWorkflow",
+        taskQueue: TASK_QUEUE,
+      },
+    });
+    console.log("leaderboard schedule created");
+  } catch (err) {
+    if (!(err instanceof Error) || !err.message.includes("already exists")) {
+      console.log("leaderboard schedule: exists or skipped");
+    }
   }
 }
 

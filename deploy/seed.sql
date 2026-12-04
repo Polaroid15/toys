@@ -54,3 +54,8 @@ ON CONFLICT (code) DO NOTHING;
 INSERT INTO feature_flag (code, is_enabled, payload, required_event_code)
 VALUES ('gift', true, '{"amount":100}'::jsonb, 'new_year_2027')
 ON CONFLICT (code) DO UPDATE SET payload = EXCLUDED.payload, required_event_code = EXCLUDED.required_event_code;
+
+-- 3.5: призы лидерборда (топ-3 за день)
+INSERT INTO feature_flag (code, is_enabled, payload, required_event_code)
+VALUES ('leaderboard_prizes', true, '{"prizes":[300,200,100]}'::jsonb, NULL)
+ON CONFLICT (code) DO NOTHING;
