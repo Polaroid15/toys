@@ -10,6 +10,7 @@ x-api-env: &api-env
   REDIS_URL: redis://redis:6379
   TEMPORAL_ADDRESS: temporal:7233
   NODE_ENV: production
+  ALLOW_DEV_AUTH: "true"
 
 services:
   postgres:
@@ -22,7 +23,7 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
       - ./postgres-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U toys"]
@@ -51,7 +52,8 @@ services:
       DB: postgres12
       DB_PORT: 5432
       POSTGRES_USER: toys
-      PSQL_PASSWORD: toys
+      # именно POSTGRES_PWD — auto-setup.sh читает его (auto-setup.sh:203)
+      POSTGRES_PWD: toys
       POSTGRES_SEEDS: postgres
       TEMPORAL_ADDRESS: temporal:7233
     ports:
@@ -86,7 +88,7 @@ services:
       PORT: 3000
     ports:
       - "3000:3000"
-    command: ["tsx", "apps/api/src/server.ts"]
+    command: ["pnpm", "--filter", "@toys/api", "start"]
 
   worker:
     build:
@@ -101,7 +103,7 @@ services:
     environment:
       <<: *api-env
       TEMPORAL_ADDRESS: temporal:7233
-    command: ["tsx", "apps/worker/src/worker.ts"]
+    command: ["pnpm", "--filter", "@toys/worker", "start"]
 
   caddy:
     image: caddy:2.10-alpine

@@ -8,6 +8,42 @@ export type RoundState = z.infer<typeof RoundState>;
 export const PointsReason = z.enum(["participation", "win"]);
 export type PointsReason = z.infer<typeof PointsReason>;
 
+/** Вид движения по ledger (docs/02-architecture.md, правила денег). */
+export const LedgerKind = z.enum(["Bet", "Win", "Purchase", "Gift", "Admin", "Refund"]);
+export type LedgerKind = z.infer<typeof LedgerKind>;
+
+/** Конфигурация варианта игры. Снапшот пишется в round.config при старте. */
+export const RoundConfigSchema = z.object({
+  minBet: z.number().int().positive(),
+  maxBet: z.number().int().positive(),
+  /** RTP в базисных пунктах: 9500 = 95% банка возвращается игрокам */
+  rtpBps: z.number().int().min(0).max(10000),
+  bettingWindowSec: z.number().int().positive(),
+  gapBetweenRoundsSec: z.number().int().min(0),
+  iterationsCount: z.number().int().positive(),
+  iterationMs: z.number().int().positive(),
+  maxStepPerIteration: z.number().int().positive(),
+  pointsRule: z.object({
+    participationPoints: z.number().int().min(0),
+    winPointsPerAward: z.number().min(0),
+  }),
+});
+export type RoundConfig = z.infer<typeof RoundConfigSchema>;
+
+export const DEFAULT_ROUND_CONFIG: RoundConfig = {
+  minBet: 10,
+  maxBet: 10000,
+  rtpBps: 9500,
+  bettingWindowSec: 45,
+  gapBetweenRoundsSec: 5,
+  iterationsCount: 10,
+  iterationMs: 2000,
+  maxStepPerIteration: 100,
+  pointsRule: { participationPoints: 10, winPointsPerAward: 1 },
+};
+
+export const LEADERBOARD_MIN_POINTS_DEFAULT = 200;
+
 /** Тема оформления: базовый слой варианта, ивентовый слой перекрывает. */
 export const ThemeSchema = z.object({
   palette: z.object({
@@ -33,6 +69,109 @@ export const HealthResponse = z.object({
 });
 export type HealthResponse = z.infer<typeof HealthResponse>;
 
+export const ErrorViewModel = z.object({
+  code: z.string(),
+  message: z.string(),
+});
+export type ErrorViewModel = z.infer<typeof ErrorViewModel>;
+
+// ---------- DTO ----------
+
+export const GameDto = z.object({
+  id: z.string(),
+  slug: z.string(),
+  title: z.string(),
+  isActive: z.boolean(),
+  theme: ThemeSchema.nullable(),
+  previewImage: z.string().nullable(),
+  ccu: z.number().int().min(0),
+});
+export type GameDto = z.infer<typeof GameDto>;
+
+export const MascotDto = z.object({
+  id: z.number(),
+  title: z.string(),
+  imageUrl: z.string(),
+  orderNumber: z.number(),
+  points: z.number(),
+  totalBet: z.number(),
+  usersCount: z.number(),
+  isWin: z.boolean().nullable(),
+});
+
+export const RoundDto = z.object({
+  roundId: z.number(),
+  gameId: z.string(),
+  gameSlug: z.string(),
+  state: RoundState,
+  choiceEndTime: z.string(),
+  iterationsCount: z.number(),
+  currentIteration: z.number(),
+  config: RoundConfigSchema,
+  mascots: z.array(MascotDto),
+});
+export type RoundDto = z.infer<typeof RoundDto>;
+
+export const MeResponse = z.object({
+  customerId: z.string(),
+  telegramUserId: z.string(),
+  username: z.string().nullable(),
+  balance: z.number(),
+  totalPoints: z.number(),
+  roundsPlayed: z.number(),
+  bestWin: z.number(),
+  isAdmin: z.boolean(),
+});
+export type MeResponse = z.infer<typeof MeResponse>;
+
+export const LeaderboardEntryDto = z.object({
+  rank: z.number().int().positive(),
+  customerId: z.string(),
+  username: z.string().nullable(),
+  totalPoints: z.number().int(),
+});
+
+export const LeaderboardResponse = z.object({
+  minPoints: z.number().int(),
+  entries: z.array(LeaderboardEntryDto),
+  me: z.object({
+    customerId: z.string(),
+    totalPoints: z.number().int(),
+    onBoard: z.boolean(),
+    rank: z.number().int().nullable(),
+  }),
+});
+export type LeaderboardResponse = z.infer<typeof LeaderboardResponse>;
+
+// ---------- Реалтайм-события (worker → Redis → socket.io → web) ----------
+
+export const GameEventSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("board"),
+    gameId: z.string(),
+    round: RoundDto,
+  }),
+  z.object({
+    type: z.literal("round-ended"),
+    gameId: z.string(),
+    round: RoundDto,
+    winnerMascotId: z.number().nullable(),
+  }),
+  z.object({
+    type: z.literal("balance"),
+    customerId: z.string(),
+    balance: z.number(),
+  }),
+  z.object({
+    type: z.literal("theme"),
+    gameId: z.string(),
+    theme: ThemeSchema,
+  }),
+]);
+export type GameEvent = z.infer<typeof GameEventSchema>;
+
+export const REDIS_EVENTS_CHANNEL = "toys:events";
+
 /** Дефолтная тема Этапа 0: Pantone 14-4812 Aqua Splash (sRGB-приближение). */
 export const DEFAULT_THEME: Theme = {
   palette: {
@@ -44,9 +183,3 @@ export const DEFAULT_THEME: Theme = {
   assets: {},
   texts: {},
 };
-
-export const ErrorViewModel = z.object({
-  code: z.string(),
-  message: z.string(),
-});
-export type ErrorViewModel = z.infer<typeof ErrorViewModel>;

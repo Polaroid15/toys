@@ -1,20 +1,40 @@
-/** Минимальный hash-роутер Этапа 0. Реальные вложенные экраны — Этап 1+. */
+/** Минимальный hash-роутер: /game | /game/<slug> | /leaderboard | /shop | /profile */
 
-export type Route = "game" | "leaderboard" | "shop" | "profile";
+export type Route =
+  | { page: "game" }
+  | { page: "game-detail"; slug: string }
+  | { page: "leaderboard" }
+  | { page: "shop" }
+  | { page: "profile" };
 
-const ROUTES: Route[] = ["game", "leaderboard", "shop", "profile"];
+const TABS = ["game", "leaderboard", "shop", "profile"];
 
 export function parseHash(): Route {
-  const raw = window.location.hash.replace(/^#\/?/, "").split("/")[0];
-  return (ROUTES as string[]).includes(raw ?? "") ? (raw as Route) : "game";
+  const parts = window.location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  const head = parts[0] ?? "game";
+  if (head === "game" && parts[1]) {
+    return { page: "game-detail", slug: parts[1] };
+  }
+  if ((TABS as string[]).includes(head)) {
+    return { page: head as Exclude<Route["page"], "game-detail"> };
+  }
+  return { page: "game" };
 }
 
-export function navigate(route: Route): void {
-  window.location.hash = `#/${route}`;
+export function navigate(path: string): void {
+  window.location.hash = path.startsWith("#") ? path : `#/${path.replace(/^\//, "")}`;
 }
 
 export function onRouteChange(cb: (route: Route) => void): () => void {
   const handler = () => cb(parseHash());
   window.addEventListener("hashchange", handler);
   return () => window.removeEventListener("hashchange", handler);
+}
+
+/** Активный таб для подсветки в tab bar. */
+export function tabOf(route: Route): "game" | "leaderboard" | "shop" | "profile" {
+  if (route.page === "game-detail") {
+    return "game";
+  }
+  return route.page;
 }

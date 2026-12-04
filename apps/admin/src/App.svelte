@@ -1,14 +1,265 @@
 <script lang="ts">
-  // Этап 0: заготовка. Auth через Telegram initData + whitelist — Этап 2.
+  import { onMount } from "svelte";
+  import type { RoundConfig } from "@toys/shared";
+
+  const BASE = import.meta.env.DEV ? "/api" : "";
+  const TOKEN_KEY = "toys_admin_token";
+
+  type Game = {
+    id: string;
+    slug: string;
+    title: string;
+    isActive: boolean;
+    config: RoundConfig | null;
+    previewImage: string | null;
+  };
+  type Mascot = { id: number; gameId: string; title: string; imageUrl: string; isAvailable: boolean };
+  type AuditEntry = { id: number; adminTelegramId: string; action: string; payload: unknown; createdAt: string };
+
+  let token = $state(localStorage.getItem(TOKEN_KEY) ?? "");
+  let loginName = $state("Admin");
+  let loginError = $state("");
+
+  let games: Game[] | null = $state(null);
+  let mascots: Mascot[] = $state([]);
+  let selectedSlug = $state("");
+  let audit: AuditEntry[] = $state([]);
+
+  let newGameSlug = $state("");
+  let newGameTitle = $state("");
+  let newMascotTitle = $state("");
+  let adjustCustomerId = $state("");
+  let adjustAmount = $state(100);
+  let adjustReason = $state("");
+
+  async function api<T>(path: string, init?: RequestInit): Promise<T> {
+    const res = await fetch(`${BASE}${path}`, {
+      ...init,
+      headers: {
+        ...(init?.body ? { "content-type": "application/json" } : {}),
+        authorization: `Bearer ${token}`,
+      },
+    });
+    const body = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      localStorage.removeItem(TOKEN_KEY);
+      token = "";
+      throw new Error("unauthorized");
+    }
+    if (!res.ok) {
+      throw new Error(String(body.message ?? res.statusText));
+    }
+    return body as T;
+  }
+
+  async function devLogin() {
+    loginError = "";
+    try {
+      const res = await fetch(`${BASE}/auth/dev`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ telegramUserId: 1, username: loginName, admin: true }),
+      });
+      const body = await res.json();
+      if (!res.ok) {
+        throw new Error(String(body.message ?? "login failed"));
+      }
+      token = body.token;
+      localStorage.setItem(TOKEN_KEY, token);
+    } catch (err) {
+      loginError = err instanceof Error ? err.message : "login failed";
+    }
+  }
+
+  async function loadAll() {
+    games = (await api<{ games: Game[] }>("/admin/games")).games;
+    if (selectedSlug === "" && games[0]) {
+      selectedSlug = games[0].slug;
+    }
+    if (selectedSlug) {
+      await loadMascots();
+    }
+    audit = (await api<{ entries: AuditEntry[] }>("/admin/audit?limit=30")).entries;
+  }
+
+  async function loadMascots() {
+    if (!selectedSlug) {
+      return;
+    }
+    mascots = (await api<{ mascots: Mascot[] }>(`/admin/games/${selectedSlug}/mascots`)).mascots;
+  }
+
+  async function toggleGame(game: Game) {
+    await api(`/admin/games/${game.slug}`, { method: "PATCH", body: JSON.stringify({ isActive: !game.isActive }) });
+    await loadAll();
+  }
+
+  async function createGame() {
+    if (newGameSlug.length < 2 || newGameTitle.length < 2) {
+      return;
+    }
+    await api("/admin/games", {
+      method: "POST",
+      body: JSON.stringify({ slug: newGameSlug, title: newGameTitle }),
+    });
+    newGameSlug = "";
+    newGameTitle = "";
+    await loadAll();
+  }
+
+  async function addMascot() {
+    if (!selectedSlug || newMascotTitle.length < 1) {
+      return;
+    }
+    const n = mascots.length + 1;
+    await api(`/admin/games/${selectedSlug}/mascots`, {
+      method: "POST",
+      body: JSON.stringify({ title: newMascotTitle, imageUrl: `/content/variants/${selectedSlug}/${n}.svg` }),
+    });
+    newMascotTitle = "";
+    await loadMascots();
+  }
+
+  async function toggleMascot(m: Mascot) {
+    await api(`/admin/mascots/${m.id}`, { method: "PATCH", body: JSON.stringify({ isAvailable: !m.isAvailable }) });
+    await loadMascots();
+  }
+
+  async function adjustBalance() {
+    if (!adjustCustomerId || adjustAmount === 0 || adjustReason.length < 3) {
+      return;
+    }
+    await api("/admin/balance-adjust", {
+      method: "POST",
+      body: JSON.stringify({ customerId: adjustCustomerId, amount: adjustAmount, reason: adjustReason }),
+    });
+    adjustCustomerId = "";
+    adjustAmount = 100;
+    adjustReason = "";
+    await loadAll();
+  }
+
+  onMount(async () => {
+    if (token) {
+      try {
+        await loadAll();
+      } catch {
+        /* token протух — разлогинило в api() */
+      }
+    }
+  });
 </script>
 
-<main class="mx-auto flex min-h-dvh max-w-3xl flex-col justify-center gap-4 p-8">
-  <h1 class="text-2xl font-semibold">Toys Admin</h1>
-  <p class="text-sm text-text-dim">
-    Админ-панель в сборке Этапа 0 — заготовка. Auth и разделы появятся
-    с Этапом 2 (ивенты, флаги, варианты, статистика).
-  </p>
-  <div class="rounded-xl border border-surface bg-surface p-4 text-sm text-text-dim">
-    Ожидается: вход через Telegram (whitelist ADMIN_TELEGRAM_IDS) → JWT с admin-claim.
-  </div>
+<main class="mx-auto max-w-4xl p-6">
+  <h1 class="mb-6 text-2xl font-semibold">Toys Admin</h1>
+
+  {#if !token}
+    <div class="mx-auto max-w-sm rounded-2xl border border-surface bg-surface p-6">
+      <p class="mb-4 text-sm text-text-dim">
+        Dev-вход (только при ALLOW_DEV_AUTH=true). Прод-вход через Telegram — Этап 2.
+      </p>
+      <input
+        class="mb-3 w-full rounded-xl border border-surface bg-transparent p-2.5 outline-none"
+        placeholder="имя"
+        bind:value={loginName}
+      />
+      <button type="button" class="w-full rounded-full bg-brand py-2.5 font-semibold text-bg" onclick={devLogin}>
+        Войти как админ
+      </button>
+      {#if loginError}
+        <p class="mt-2 text-sm text-red-400">{loginError}</p>
+      {/if}
+    </div>
+  {:else}
+    <div class="flex flex-col gap-8">
+      <section>
+        <h2 class="mb-3 text-lg font-medium">Варианты игры</h2>
+        <div class="mb-4 flex flex-col gap-2">
+          {#if games}
+            {#each games as game (game.id)}
+              <div class="flex items-center justify-between rounded-xl border border-surface bg-surface px-4 py-3">
+                <button
+                  type="button"
+                  class="text-left {selectedSlug === game.slug ? 'text-brand' : ''}"
+                  onclick={() => {
+                    selectedSlug = game.slug;
+                    void loadMascots();
+                  }}
+                >
+                  <div class="font-medium">{game.title}</div>
+                  <div class="text-xs text-text-dim">/{game.slug} · RTP {game.config?.rtpBps ?? 9500}bps</div>
+                </button>
+                <button
+                  type="button"
+                  class="rounded-full px-3 py-1 text-xs font-semibold {game.isActive ? 'bg-brand/15 text-brand' : 'bg-surface-raised text-text-dim'}"
+                  onclick={() => toggleGame(game)}
+                >
+                  {game.isActive ? "активен" : "выключен"}
+                </button>
+              </div>
+            {/each}
+          {/if}
+        </div>
+        <div class="flex gap-2">
+          <input class="w-32 rounded-xl border border-surface bg-transparent p-2 text-sm outline-none" placeholder="slug" bind:value={newGameSlug} />
+          <input class="flex-1 rounded-xl border border-surface bg-transparent p-2 text-sm outline-none" placeholder="название" bind:value={newGameTitle} />
+          <button type="button" class="rounded-xl bg-brand px-4 text-sm font-semibold text-bg" onclick={createGame}>
+            + Вариант
+          </button>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="mb-3 text-lg font-medium">Маскоты «{selectedSlug || "—"}»</h2>
+        <div class="mb-4 flex flex-col gap-1.5">
+          {#each mascots as m (m.id)}
+            <div class="flex items-center gap-3 rounded-xl border border-surface bg-surface px-3 py-2">
+              <img src={m.imageUrl} alt="" class="h-8 w-8 object-contain" />
+              <span class="flex-1 text-sm">{m.title}</span>
+              <button
+                type="button"
+                class="rounded-full px-3 py-1 text-xs {m.isAvailable ? 'bg-brand/15 text-brand' : 'bg-surface-raised text-text-dim'}"
+                onclick={() => toggleMascot(m)}
+              >
+                {m.isAvailable ? "доступен" : "скрыт"}
+              </button>
+            </div>
+          {/each}
+        </div>
+        <div class="flex gap-2">
+          <input class="flex-1 rounded-xl border border-surface bg-transparent p-2 text-sm outline-none" placeholder="имя маскота" bind:value={newMascotTitle} />
+          <button type="button" class="rounded-xl bg-brand px-4 text-sm font-semibold text-bg" onclick={addMascot}>
+            + Маскот
+          </button>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="mb-3 text-lg font-medium">Корректировка баланса</h2>
+        <div class="flex flex-wrap gap-2">
+          <input class="min-w-56 flex-1 rounded-xl border border-surface bg-transparent p-2 text-sm outline-none" placeholder="customerId (uuid)" bind:value={adjustCustomerId} />
+          <input type="number" class="w-24 rounded-xl border border-surface bg-transparent p-2 text-sm outline-none" bind:value={adjustAmount} />
+          <input class="min-w-40 flex-1 rounded-xl border border-surface bg-transparent p-2 text-sm outline-none" placeholder="причина (обязательно)" bind:value={adjustReason} />
+          <button type="button" class="rounded-xl bg-brand px-4 text-sm font-semibold text-bg" onclick={adjustBalance}>
+            Применить
+          </button>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="mb-3 text-lg font-medium">Audit log</h2>
+        <div class="flex flex-col gap-1">
+          {#each audit as entry (entry.id)}
+            <div class="rounded-lg border border-surface bg-surface px-3 py-1.5 text-xs text-text-dim">
+              <span class="text-text">{entry.action}</span>
+              · {new Date(entry.createdAt).toLocaleString("ru-RU")} · {JSON.stringify(entry.payload).slice(0, 120)}
+            </div>
+          {/each}
+          {#if audit.length === 0}
+            <p class="text-xs text-text-dim">Пока пусто.</p>
+          {/if}
+        </div>
+      </section>
+    </div>
+  {/if}
 </main>

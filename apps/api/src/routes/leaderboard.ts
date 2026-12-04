@@ -1,0 +1,57 @@
+import { rankLeaderboard } from "@toys/game-core";
+import { LEADERBOARD_MIN_POINTS_DEFAULT, LeaderboardResponse } from "@toys/shared";
+import type { Db } from "@toys/store";
+import { customers, pointsEntries } from "@toys/store";
+import { desc, eq, sql } from "drizzle-orm";
+import type { FastifyInstance } from "fastify";
+import { requireAuth } from "../auth.js";
+
+export function registerLeaderboardRoutes(app: FastifyInstance, db: Db): void {
+  app.get(
+    "/leaderboard",
+    { preHandler: requireAuth },
+    async (req): Promise<LeaderboardResponse> => {
+      const customerId = req.customer?.customerId as string;
+      const minPoints = LEADERBOARD_MIN_POINTS_DEFAULT; // Этап 3: из FeatureFlag
+
+      const rows = await db
+        .select({
+          customerId: pointsEntries.customerId,
+          username: customers.username,
+          totalPoints: sql<number>`sum(${pointsEntries.points})::int`,
+        })
+        .from(pointsEntries)
+        .innerJoin(customers, eq(customers.id, pointsEntries.customerId))
+        .groupBy(pointsEntries.customerId, customers.username)
+        .orderBy(desc(sql`sum(${pointsEntries.points})`))
+        .limit(100);
+
+      const ranked = rankLeaderboard(
+        rows.map((r) => ({ customerId: r.customerId, totalPoints: r.totalPoints ?? 0 })),
+        minPoints,
+      );
+
+      const myRow = rows.find((r) => r.customerId === customerId);
+      const myTotal = myRow?.totalPoints ?? 0;
+      const myRanked = ranked.find((e) => e.customerId === customerId);
+
+      return LeaderboardResponse.parse({
+        minPoints,
+        entries: ranked
+          .filter((e) => e.onBoard)
+          .map((e) => ({
+            rank: e.rank,
+            customerId: e.customerId,
+            username: rows.find((r) => r.customerId === e.customerId)?.username ?? null,
+            totalPoints: e.totalPoints,
+          })),
+        me: {
+          customerId,
+          totalPoints: myTotal,
+          onBoard: myRanked?.onBoard ?? false,
+          rank: myRanked?.rank ?? null,
+        },
+      });
+    },
+  );
+}

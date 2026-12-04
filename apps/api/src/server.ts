@@ -1,10 +1,18 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import fastifyStatic from "@fastify/static";
 import { Client, Connection } from "@temporalio/client";
 import { DEFAULT_THEME, type ThemeResponse } from "@toys/shared";
+import { createDb } from "@toys/store";
 import Fastify from "fastify";
-import { z } from "zod";
-import { pool } from "./db/client.js";
 import { env } from "./env.js";
 import { startOtel } from "./otel.js";
+import { registerAdminRoutes } from "./routes/admin.js";
+import { registerAuthRoutes } from "./routes/auth.js";
+import { registerGameRoutes } from "./routes/games.js";
+import { registerLeaderboardRoutes } from "./routes/leaderboard.js";
+import { registerMeRoutes } from "./routes/me.js";
+import { setupSockets } from "./socket.js";
 
 await startOtel();
 
@@ -15,14 +23,42 @@ const app = Fastify({
   },
 });
 
-let temporal: { client: Client } | null = null;
-async function temporalClient(): Promise<Client> {
-  if (!temporal) {
-    const connection = await Connection.connect({ address: env.TEMPORAL_ADDRESS });
-    temporal = { client: new Client({ connection }) };
-  }
-  return temporal.client;
+const { db, pool } = createDb(env.DATABASE_URL);
+
+// Контент (SVG-маскоты вариантов): <repo>/content
+const contentDir = resolveContentDir();
+if (existsSync(contentDir)) {
+  await app.register(fastifyStatic, {
+    root: contentDir,
+    prefix: "/content/",
+    decorateReply: false,
+    maxAge: "1h",
+  });
+} else {
+  app.log.warn(`content dir not found: ${contentDir}`);
 }
+
+function resolveContentDir(): string {
+  if (process.env.CONTENT_DIR) {
+    return process.env.CONTENT_DIR;
+  }
+  const fromApps = resolve(process.cwd(), "../../content");
+  if (existsSync(fromApps)) {
+    return fromApps;
+  }
+  return resolve(process.cwd(), "content");
+}
+
+registerAuthRoutes(app, db);
+registerMeRoutes(app, db);
+registerGameRoutes(app, db);
+registerLeaderboardRoutes(app, db);
+registerAdminRoutes(app, db);
+
+app.get("/theme", async (): Promise<ThemeResponse> => {
+  // Этап 2: сезонный движок подставит activeEvent
+  return { activeEvent: null, theme: DEFAULT_THEME };
+});
 
 app.get("/health/live", async () => ({ status: "ok" }));
 
@@ -39,30 +75,16 @@ app.get("/health/ready", async () => {
   return { status: degraded ? "degraded" : "ok", checks };
 });
 
-app.get("/theme", async () => {
-  // Этап 0: дефолтная тема. Сезонный движок подключит activeEvent в Этапе 2.
-  const payload: ThemeResponse = { activeEvent: null, theme: DEFAULT_THEME };
-  return payload;
-});
+// Temporal-клиент для админ-операций (start/stop game loop) — Этап 1/D
+export async function temporal(): Promise<Client> {
+  const connection = await Connection.connect({ address: env.TEMPORAL_ADDRESS });
+  return new Client({ connection });
+}
 
-const HelloBody = z.object({ name: z.string().min(1).max(50) });
-
-app.post("/internal/hello-workflow", async (req, reply) => {
-  const parsed = HelloBody.safeParse(req.body);
-  if (!parsed.success) {
-    return reply.code(400).send({ code: "invalid_request", message: "name is required" });
-  }
-  const client = await temporalClient();
-  const handle = await client.workflow.start("helloWorkflow", {
-    args: [parsed.data.name],
-    taskQueue: "toys-main",
-    workflowId: `hello-${Date.now()}`,
-  });
-  const result = await handle.result();
-  return { result };
-});
+const sockets = setupSockets(app.server);
 
 const shutdown = async () => {
+  await sockets.close();
   await app.close();
   await pool.end();
 };

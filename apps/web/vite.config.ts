@@ -8,4 +8,17 @@ export default defineConfig({
     target: "es2022",
     reportCompressedSize: true,
   },
+  server: {
+    proxy: {
+      "/api": {
+        target: "http://localhost:3000",
+        rewrite: (p) => p.replace(/^\/api/, ""),
+      },
+      "/content": "http://localhost:3000",
+      "/socket.io": {
+        target: "http://localhost:3000",
+        ws: true,
+      },
+    },
+  },
 });

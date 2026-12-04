@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+/**
+ * Генератор SVG-маскотов (docs/05: «воздушный» стиль, без эмодзи).
+ * Запуск: node content/generate.mjs  → перезаписывает content/variants/*.
+ * Палитра производна от бренда (Pantone 14-4812 Aqua Splash).
+ */
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = dirname(fileURLToPath(import.meta.url));
+const OUT = join(root, "variants");
+
+const PALETTE = [
+  "#4FB8C4",
+  "#7BD3DC",
+  "#A7DDE2",
+  "#2F97A4",
+  "#8FC7A9",
+  "#F2C57C",
+  "#F2A5A0",
+  "#B8A7E2",
+];
+
+function svg(content, color) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+<circle cx="60" cy="60" r="52" fill="${color}" opacity="0.12"/>
+${content.replace(/\{C\}/g, color)}
+</svg>`;
+}
+
+const stroke = `stroke="{C}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"`;
+
+const FRUITS = [
+  [
+    "Яблоко",
+    `<circle cx="60" cy="66" r="26" ${stroke}/><path d="M60 40 q2 -12 14 -14" ${stroke}/><path d="M74 26 q14 2 10 14 q-12 2 -10 -14z" fill="{C}" opacity="0.5"/>`,
+  ],
+  [
+    "Лимон",
+    `<ellipse cx="60" cy="64" rx="30" ry="20" ${stroke}/><path d="M90 58 q8 -2 8 6 q0 8 -8 6" ${stroke}/>`,
+  ],
+  [
+    "Вишня",
+    `<circle cx="48" cy="72" r="16" ${stroke}/><circle cx="76" cy="76" r="13" ${stroke}/><path d="M48 56 Q60 30 84 28 M76 63 Q66 40 84 28" ${stroke}/>`,
+  ],
+  [
+    "Груша",
+    `<path d="M60 34 q14 22 14 34 a14 16 0 1 1 -28 0 q0 -12 14 -34z" ${stroke}/><path d="M60 34 q0 -10 8 -12" ${stroke}/>`,
+  ],
+  [
+    "Арбуз",
+    `<path d="M32 62 a28 28 0 0 1 56 0 z" ${stroke}/><path d="M40 62 a20 20 0 0 1 40 0" fill="{C}" opacity="0.35"/><path d="M36 62 q24 8 48 0" ${stroke}/>`,
+  ],
+  [
+    "Апельсин",
+    `<circle cx="60" cy="64" r="26" ${stroke}/><path d="M60 38 v52 M34 64 h52 M42 46 q18 18 36 36 M78 46 q-18 18 -36 36" stroke="{C}" stroke-width="2" opacity="0.6"/>`,
+  ],
+  [
+    "Слива",
+    `<circle cx="60" cy="68" r="24" ${stroke}/><path d="M60 44 q0 -12 10 -16" ${stroke}/><path d="M70 28 q12 0 12 10" fill="{C}" opacity="0.5"/>`,
+  ],
+  [
+    "Киви",
+    `<circle cx="60" cy="64" r="26" fill="{C}" opacity="0.15"/><circle cx="60" cy="64" r="26" ${stroke}/><circle cx="60" cy="64" r="6" fill="{C}"/><path d="M60 44 v-6 M60 84 v6 M40 64 h-6 M80 64 h6 M46 50 l-4-4 M74 78 l4 4 M46 78 l-4 4 M74 50 l4-4" stroke="{C}" stroke-width="2"/>`,
+  ],
+];
+
+const ANIMALS = [
+  [
+    "Кот",
+    `<circle cx="60" cy="66" r="26" ${stroke}/><path d="M42 46 L38 30 L54 38 M78 46 L82 30 L66 38" ${stroke}/><circle cx="52" cy="62" r="2.5" fill="{C}"/><circle cx="68" cy="62" r="2.5" fill="{C}"/><path d="M56 74 q4 4 8 0" ${stroke}/>`,
+  ],
+  [
+    "Панда",
+    `<circle cx="60" cy="66" r="26" ${stroke}/><circle cx="42" cy="44" r="9" fill="{C}"/><circle cx="78" cy="44" r="9" fill="{C}"/><ellipse cx="52" cy="64" rx="6" ry="8" fill="{C}" opacity="0.7"/><ellipse cx="68" cy="64" rx="6" ry="8" fill="{C}" opacity="0.7"/><circle cx="52" cy="64" r="2.5" fill="{C}"/><circle cx="68" cy="64" r="2.5" fill="{C}"/><path d="M56 76 q4 4 8 0" ${stroke}/>`,
+  ],
+  [
+    "Лис",
+    `<path d="M40 44 L36 28 L52 36 L68 36 L84 28 L80 44 a24 24 0 1 1 -40 0z" ${stroke}/><path d="M46 72 q14 10 28 0" fill="{C}" opacity="0.3"/><circle cx="52" cy="60" r="2.5" fill="{C}"/><circle cx="68" cy="60" r="2.5" fill="{C}"/><circle cx="60" cy="68" r="3" fill="{C}"/>`,
+  ],
+  [
+    "Зайка",
+    `<circle cx="60" cy="70" r="24" ${stroke}/><ellipse cx="50" cy="34" rx="7" ry="18" ${stroke}/><ellipse cx="70" cy="34" rx="7" ry="18" ${stroke}/><circle cx="52" cy="66" r="2.5" fill="{C}"/><circle cx="68" cy="66" r="2.5" fill="{C}"/><path d="M56 76 q4 4 8 0" ${stroke}/>`,
+  ],
+  [
+    "Жаба",
+    `<ellipse cx="60" cy="68" rx="30" ry="22" ${stroke}/><circle cx="48" cy="56" r="10" ${stroke}/><circle cx="72" cy="56" r="10" ${stroke}/><circle cx="48" cy="56" r="3.5" fill="{C}"/><circle cx="72" cy="56" r="3.5" fill="{C}"/><path d="M50 80 q10 6 20 0" ${stroke}/>`,
+  ],
+  [
+    "Пингвин",
+    `<ellipse cx="60" cy="66" rx="24" ry="28" ${stroke}/><circle cx="52" cy="56" r="3" fill="{C}"/><circle cx="68" cy="56" r="3" fill="{C}"/><path d="M56 64 l4 6 l4 -6z" fill="{C}"/><path d="M48 76 q12 6 24 0" fill="{C}" opacity="0.3"/>`,
+  ],
+  [
+    "Медведь",
+    `<circle cx="60" cy="68" r="25" ${stroke}/><circle cx="42" cy="48" r="9" ${stroke}/><circle cx="78" cy="48" r="9" ${stroke}/><circle cx="52" cy="64" r="2.5" fill="{C}"/><circle cx="68" cy="64" r="2.5" fill="{C}"/><ellipse cx="60" cy="74" rx="6" ry="5" fill="{C}" opacity="0.5"/>`,
+  ],
+  [
+    "Сова",
+    `<ellipse cx="60" cy="66" rx="26" ry="28" ${stroke}/><circle cx="50" cy="58" r="9" ${stroke}/><circle cx="70" cy="58" r="9" ${stroke}/><circle cx="50" cy="58" r="3" fill="{C}"/><circle cx="70" cy="58" r="3" fill="{C}"/><path d="M56 72 l4 4 l4 -4" ${stroke}/><path d="M44 86 q16 8 32 0" ${stroke}/>`,
+  ],
+];
+
+const SHAPES = [
+  ["Круг", `<circle cx="60" cy="60" r="30" ${stroke}/>`],
+  ["Квадрат", `<rect x="32" y="32" width="56" height="56" rx="10" ${stroke}/>`],
+  ["Треугольник", `<path d="M60 28 L90 84 L30 84z" ${stroke}/>`],
+  ["Гексагон", `<path d="M60 28 l27 16 v32 l-27 16 l-27 -16 v-32z" ${stroke}/>`],
+  [
+    "Звезда",
+    `<path d="M60 26 l9 20 22 3 -16 15 4 22 -19 -11 -19 11 4 -22 -16 -15 22 -3z" ${stroke}/>`,
+  ],
+  ["Ромб", `<path d="M60 26 L92 60 L60 94 L28 60z" ${stroke}/>`],
+  [
+    "Кольцо",
+    `<circle cx="60" cy="60" r="30" ${stroke}/><circle cx="60" cy="60" r="16" ${stroke}/>`,
+  ],
+  ["Пентагон", `<path d="M60 26 l29 21 -11 34 h-36 l-11 -34z" ${stroke}/>`],
+];
+
+const VARIANTS = [
+  { slug: "fruits", title: "Фрукты", set: FRUITS },
+  { slug: "animals", title: "Зверушки", set: ANIMALS },
+  { slug: "shapes", title: "Фигуры", set: SHAPES },
+];
+
+for (const variant of VARIANTS) {
+  const dir = join(OUT, variant.slug);
+  mkdirSync(dir, { recursive: true });
+  variant.set.forEach(([, body], i) => {
+    const color = PALETTE[i % PALETTE.length];
+    writeFileSync(join(dir, `${i + 1}.svg`), svg(body, color));
+  });
+
+  // Превью лобби: сетка первых 4 маскотов
+  const cells = variant.set
+    .slice(0, 4)
+    .map(([, body], i) => {
+      const color = PALETTE[i % PALETTE.length];
+      const x = 8 + (i % 2) * 64;
+      const y = 8 + Math.floor(i / 2) * 64;
+      return `<g transform="translate(${x} ${y}) scale(0.42)">${body.replace(/\{C\}/g, color)}</g>`;
+    })
+    .join("\n");
+  writeFileSync(
+    join(dir, "preview.svg"),
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" fill="none"><rect width="140" height="140" rx="24" fill="#13262A"/>\n${cells}\n</svg>`,
+  );
+
+  console.log(`✓ ${variant.slug}: ${variant.set.length} маскотов + preview`);
+}
+console.log("Готово.");

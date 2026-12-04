@@ -1,31 +1,59 @@
 <script lang="ts">
-  // Этап 0: заглушка лобби. Реальные варианты из API — Этап 1.
-  const variants = [
-    { slug: "fruits", title: "Фрукты", comingSoon: false },
-    { slug: "animals", title: "Зверушки", comingSoon: false },
-    { slug: "shapes", title: "Фигуры", comingSoon: false },
-    { slug: "neuralogo", title: "Нейронки", comingSoon: true },
-  ];
+  import { onMount } from "svelte";
+  import { Users } from "lucide-svelte";
+  import { fetchGames } from "../api.js";
+  import { navigate } from "../router.js";
+  import type { GameDto } from "@toys/shared";
+
+  let games: GameDto[] | null = $state(null);
+  let error = $state("");
+
+  onMount(async () => {
+    try {
+      games = await fetchGames();
+    } catch (err) {
+      error = err instanceof Error ? err.message : "failed";
+    }
+  });
 </script>
 
 <h1 class="mb-4 text-xl font-semibold">Игра</h1>
 
-<div class="flex flex-col gap-3">
-  {#each variants as v (v.slug)}
-    <button
-      type="button"
-      disabled={v.comingSoon}
-      class="rounded-2xl border border-surface-raised bg-surface p-4 text-left transition-colors
-        {v.comingSoon ? 'opacity-50' : 'active:bg-surface-raised'}"
-    >
-      <div class="flex items-center justify-between">
-        <span class="font-medium">{v.title}</span>
-        {#if v.comingSoon}
-          <span class="rounded-full bg-brand/15 px-2 py-0.5 text-[10px] tracking-wide text-brand">SOON</span>
-        {:else}
-          <span class="text-xs text-text-dim">играть →</span>
-        {/if}
+{#if error}
+  <p class="text-sm text-red-400">{error}</p>
+{:else if !games}
+  <div class="flex flex-col gap-3">
+    {#each [0, 1, 2] as i (i)}
+      <div class="h-20 animate-pulse rounded-2xl bg-surface" />
+    {/each}
+  </div>
+{:else}
+  <div class="flex flex-col gap-3">
+    {#each games as game (game.id)}
+      <button
+        type="button"
+        class="overflow-hidden rounded-2xl border border-surface-raised bg-surface text-left transition-colors active:bg-surface-raised"
+        onclick={() => navigate(`/game/${game.slug}`)}
+      >
+        <div class="flex items-center gap-4 p-4">
+          {#if game.previewImage}
+            <img src={game.previewImage} alt="" class="h-14 w-14 rounded-xl object-cover" />
+          {/if}
+          <div class="flex-1">
+            <div class="font-medium">{game.title}</div>
+            <div class="mt-0.5 flex items-center gap-1 text-xs text-text-dim">
+              <Users size={12} strokeWidth={1.5} />
+              {game.ccu} играют сейчас
+            </div>
+          </div>
+          <span class="text-xs text-brand">играть →</span>
+        </div>
+      </button>
+    {/each}
+    {#if games.length === 0}
+      <div class="rounded-2xl border border-surface-raised bg-surface p-8 text-center text-sm text-text-dim">
+        Пока нет активных вариантов — загляни позже.
       </div>
-    </button>
-  {/each}
-</div>
+    {/if}
+  </div>
+{/if}

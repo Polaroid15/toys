@@ -6,3 +6,13 @@ export {
   pointsForRound,
   rankLeaderboard,
 } from "./points.js";
+export {
+  applyPointsDelta,
+  type BetInput,
+  canAcceptBet,
+  computePayouts,
+  type Payout,
+  type PointsDelta,
+  pickWinner,
+  type RoundTimingInput,
+} from "./rounds.js";

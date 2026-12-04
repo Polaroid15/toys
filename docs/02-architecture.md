@@ -169,7 +169,14 @@ FeatureFlag(code pk, is_enabled bool, required_event_code varchar null, payload 
 2. Backend проверяет HMAC-SHA256 (bot token, `node:crypto`) и свежесть
    `auth_date` (≤ 1 ч), находит/создаёт `Customer`, выдаёт JWT (TTL 24 h, jose).
 3. Дальше — JWT в заголовке; для socket.io — в handshake-аве.
-4. Админские ручки (`/admin/*`) — Telegram-ID из whitelist.
+4. **При каждом входе пишем весь Telegram-контекст**: `tg_first_name`,
+   `tg_last_name`, `tg_username`, `tg_language_code`, `tg_photo_url`,
+   `tg_is_premium`, сырой объект user (`tg_raw`), `tg_auth_date`,
+   `last_seen_at`. Геолокация — **по явному согласию** (Telegram
+   requestLocation, иначе браузерная geolocation): `location_lat/lon`,
+   точность, источник, время. Отказ — просто null, всё работает.
+   Данные нигде в UI не отображаются (только хранение/аналитика).
+5. Админские ручки (`/admin/*`) — Telegram-ID из whitelist.
 
 ## Платежи (Telegram Stars, фаза 2)
 

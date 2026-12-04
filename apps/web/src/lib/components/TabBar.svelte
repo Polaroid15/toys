@@ -1,28 +1,29 @@
 <script lang="ts">
   import { Joystick, ShoppingBag, Trophy, UserRound } from "lucide-svelte";
-  import type { Route } from "../router.js";
   import { hapticLight } from "../telegram.js";
+
+  export type TabPage = "game" | "leaderboard" | "shop" | "profile";
 
   let {
     active,
     onSelect,
   }: {
-    active: Route;
-    onSelect: (route: Route) => void;
+    active: TabPage;
+    onSelect: (page: TabPage) => void;
   } = $props();
 
   const AIRY = { strokeWidth: 1.5 } as const;
 
-  const tabs: { route: Route; label: string; icon: typeof Joystick }[] = [
-    { route: "game", label: "Игра", icon: Joystick },
-    { route: "leaderboard", label: "Топ", icon: Trophy },
-    { route: "shop", label: "Магазин", icon: ShoppingBag },
-    { route: "profile", label: "Профиль", icon: UserRound },
+  const tabs: { page: TabPage; label: string; icon: typeof Joystick }[] = [
+    { page: "game", label: "Игра", icon: Joystick },
+    { page: "leaderboard", label: "Топ", icon: Trophy },
+    { page: "shop", label: "Магазин", icon: ShoppingBag },
+    { page: "profile", label: "Профиль", icon: UserRound },
   ];
 
-  function select(route: Route) {
+  function select(page: TabPage) {
     hapticLight();
-    onSelect(route);
+    onSelect(page);
   }
 </script>
 
@@ -32,13 +33,13 @@
   aria-label="Основная навигация"
 >
   <div class="mx-auto flex max-w-md">
-    {#each tabs as tab (tab.route)}
+    {#each tabs as tab (tab.page)}
       <button
         type="button"
         class="flex flex-1 flex-col items-center gap-0.5 py-2.5 text-[11px] transition-colors
-          {active === tab.route ? 'text-brand' : 'text-text-dim'}"
-        onclick={() => select(tab.route)}
-        aria-current={active === tab.route ? "page" : undefined}
+          {active === tab.page ? 'text-brand' : 'text-text-dim'}"
+        onclick={() => select(tab.page)}
+        aria-current={active === tab.page ? "page" : undefined}
       >
         <tab.icon size={22} {...AIRY} />
         {tab.label}

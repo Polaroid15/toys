@@ -65,9 +65,32 @@ toys/
 
 ## Статус
 
-- **Этап 0 (скелет) — готов:** монорепо, api/worker/web/admin, Temporal
-  hello-workflow с time-skipping тестом, docker-compose (профили dev/full),
-  CI. Локально: `pnpm install`, инфраструктура — `docker compose --profile
-  dev up --build` (из `deploy/`), web в dev — `pnpm dev:web`.
-- Этап 1 (ядро игры + варианты) — следующий.
-  См. [docs/04-roadmap.md](docs/04-roadmap.md).
+- **Этап 0 (скелет) — готов.**
+- **Этап 1 (ядро игры + варианты) — готов, проверен живым e2e:**
+  - auth: Telegram initData → JWT (+ dev-вход), полный профиль Telegram
+    и гео (по согласию) пишутся в БД; в профиле видно только имя,
+    меняется свободно
+  - `RoundWorkflow` (окно ставок → гонка очков → финализация) + `GameLoopWorkflow`
+    на каждый вариант; переживают рестарты
+  - деньги: Wallet с ledger-журналом, идемпотентные ставки, паримутюш-выплаты
+    с RTP 95%, возврат при неугаданном банке — **проверено живым прогоном**:
+    банк 400 → выплата 380 (ровно 95%), ledger сошёлся до копейки
+  - socket.io + Redis event bus, CCU в лобби, лидерборд (порог 200 очков)
+  - 3 варианта × 8 SVG-маскотов, мини-админка (варианты/маскоты/баланс/audit)
+  - тесты: 23 (unit + интеграция на деньги + time-skipping)
+
+### Запуск локально
+
+```bash
+pnpm install
+cd deploy && docker compose --profile dev up -d --build   # инфра + api + worker
+# миграция и seed (после первого старта postgres):
+docker compose exec -T postgres psql -U toys -d toys < ../packages/store/drizzle/0000_init.sql
+docker compose exec -T postgres psql -U toys -d toys < seed.sql
+# фронт:
+pnpm dev:web        # http://localhost:5173 (dev-вход без Telegram)
+pnpm dev:admin      # http://localhost:5174
+```
+
+Этап 2 (сезонный движок + ивент «Новый год») — следующий.
+См. [docs/04-roadmap.md](docs/04-roadmap.md).

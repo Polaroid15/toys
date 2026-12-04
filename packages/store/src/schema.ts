@@ -1,0 +1,219 @@
+import {
+  bigint,
+  bigserial,
+  boolean,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
+
+/** Игроки (Telegram). */
+export const customers = pgTable(
+  "customer",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    telegramUserId: bigint("telegram_user_id", { mode: "bigint" }).notNull(),
+    /** Отображаемое имя (меняется свободно; Telegram-данные хранятся отдельно). */
+    username: varchar("username", { length: 100 }),
+    isBot: boolean("is_bot").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+
+    // Полный профиль из Telegram initData (docs/02, «Авторизация»)
+    tgFirstName: varchar("tg_first_name", { length: 100 }),
+    tgLastName: varchar("tg_last_name", { length: 100 }),
+    tgUsername: varchar("tg_username", { length: 100 }),
+    tgLanguageCode: varchar("tg_language_code", { length: 16 }),
+    tgPhotoUrl: text("tg_photo_url"),
+    tgIsPremium: boolean("tg_is_premium"),
+    tgRaw: jsonb("tg_raw"),
+    tgAuthDate: timestamp("tg_auth_date", { withTimezone: true }),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+
+    // Геолокация — по явному согласию пользователя (если выдана)
+    locationLat: doublePrecision("location_lat"),
+    locationLon: doublePrecision("location_lon"),
+    locationAccuracyM: doublePrecision("location_accuracy_m"),
+    locationSource: varchar("location_source", { length: 20 }),
+    locationAt: timestamp("location_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("customer_telegram_uidx").on(t.telegramUserId)],
+);
+
+/** Баланс в минорных единицах (Stars — целые). */
+export const userBalances = pgTable(
+  "user_balance",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    currencyId: integer("currency_id").notNull().default(1),
+    balance: bigint("balance", { mode: "bigint" }).notNull().default(0n),
+  },
+  (t) => [uniqueIndex("user_balance_customer_uidx").on(t.customerId, t.currencyId)],
+);
+
+/** Журнал операций (append-only, источник истины по движениям денег). */
+export const ledgerEntries = pgTable(
+  "ledger_entry",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    /** signed: + зачисление, − списание */
+    amount: bigint("amount", { mode: "bigint" }).notNull(),
+    balanceAfter: bigint("balance_after", { mode: "bigint" }).notNull(),
+    kind: varchar("kind", { length: 20 }).notNull(),
+    sourceType: varchar("source_type", { length: 50 }),
+    sourceId: jsonb("source_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("ledger_entry_customer_idx").on(t.customerId, t.createdAt),
+    index("ledger_entry_kind_idx").on(t.kind),
+  ],
+);
+
+/** Варианты игры («борды»). */
+export const games = pgTable(
+  "game",
+  {
+    id: text("id").primaryKey(),
+    slug: varchar("slug", { length: 50 }).notNull(),
+    title: varchar("title", { length: 100 }).notNull(),
+    isActive: boolean("is_active").notNull().default(true),
+    theme: jsonb("theme"),
+    config: jsonb("config"),
+    previewImage: text("preview_image"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("game_slug_uidx").on(t.slug)],
+);
+
+/** Маскоты варианта. */
+export const mascots = pgTable(
+  "mascot",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    gameId: text("game_id")
+      .notNull()
+      .references(() => games.id),
+    title: varchar("title", { length: 100 }).notNull(),
+    imageUrl: text("image_url").notNull(),
+    isAvailable: boolean("is_available").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("mascot_game_idx").on(t.gameId)],
+);
+
+/** Раунды. config — снапшот на момент старта (детерминизм воркфлоу). */
+export const rounds = pgTable(
+  "round",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    gameId: text("game_id")
+      .notNull()
+      .references(() => games.id),
+    state: varchar("state", { length: 20 }).notNull().default("betting"),
+    choiceEndTime: timestamp("choice_end_time", { withTimezone: true }).notNull(),
+    iterationsCount: integer("iterations_count").notNull(),
+    currentIteration: integer("current_iteration").notNull().default(0),
+    config: jsonb("config").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("round_game_state_idx").on(t.gameId, t.state),
+    index("round_game_id_idx").on(t.gameId, t.id),
+  ],
+);
+
+/** Участники раунда — маскоты с накопленными очками и ставками. */
+export const roundMascots = pgTable(
+  "round_mascot",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    roundId: bigint("round_id", { mode: "number" })
+      .notNull()
+      .references(() => rounds.id),
+    mascotId: bigint("mascot_id", { mode: "number" })
+      .notNull()
+      .references(() => mascots.id),
+    orderNumber: integer("order_number").notNull(),
+    points: integer("points").notNull().default(0),
+    totalBet: bigint("total_bet", { mode: "bigint" }).notNull().default(0n),
+    usersCount: integer("users_count").notNull().default(0),
+    isWin: boolean("is_win"),
+  },
+  (t) => [index("round_mascot_round_idx").on(t.roundId)],
+);
+
+/** Ставки. Идемпотентность по idempotency_key (уникальный индекс). */
+export const bets = pgTable(
+  "bet",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    gameId: text("game_id")
+      .notNull()
+      .references(() => games.id),
+    roundId: bigint("round_id", { mode: "number" })
+      .notNull()
+      .references(() => rounds.id),
+    mascotId: bigint("mascot_id", { mode: "number" })
+      .notNull()
+      .references(() => mascots.id),
+    amount: bigint("amount", { mode: "bigint" }).notNull(),
+    awardAmount: bigint("award_amount", { mode: "bigint" }),
+    isWin: boolean("is_win"),
+    idempotencyKey: uuid("idempotency_key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("bet_idempotency_uidx").on(t.idempotencyKey),
+    index("bet_round_idx").on(t.roundId),
+    index("bet_customer_idx").on(t.customerId),
+  ],
+);
+
+/** Очки для лидерборда (append-only). */
+export const pointsEntries = pgTable(
+  "points_entry",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    gameId: text("game_id")
+      .notNull()
+      .references(() => games.id),
+    roundId: bigint("round_id", { mode: "number" }),
+    points: integer("points").notNull(),
+    reason: varchar("reason", { length: 20 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("points_entry_customer_idx").on(t.customerId)],
+);
+
+/** Журнал действий админки (кто, что, когда). */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    adminTelegramId: bigint("admin_telegram_id", { mode: "bigint" }).notNull(),
+    action: varchar("action", { length: 100 }).notNull(),
+    payload: jsonb("payload"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("audit_log_created_idx").on(t.createdAt)],
+);
