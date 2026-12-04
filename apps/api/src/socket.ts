@@ -65,6 +65,8 @@ export function setupSockets(server: HttpServer): { close(): Promise<void> } {
     const event = parsed.data;
     if (event.type === "balance") {
       io.to(`user:${event.customerId}`).emit("game:event", event);
+    } else if (event.type === "theme" && event.gameId === "*") {
+      io.emit("game:event", event); // смена темы ивента — всем
     } else {
       io.to(`game:${event.gameId}`).emit("game:event", event);
     }

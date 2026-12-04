@@ -2,7 +2,16 @@ import { Client, WorkflowExecutionAlreadyStartedError } from "@temporalio/client
 import { NativeConnection, Worker } from "@temporalio/worker";
 import { createDb, games } from "@toys/store";
 import { eq } from "drizzle-orm";
-import { greet, roundFinalize, roundInit, roundIteration } from "./activities.js";
+import {
+  activateEvent,
+  deactivateEvent,
+  forceFinishRound,
+  greet,
+  roundFinalize,
+  roundInit,
+  roundIteration,
+  seasonalDelays,
+} from "./activities.js";
 
 const TASK_QUEUE = "toys-main";
 
@@ -21,10 +30,15 @@ async function run(): Promise<void> {
       roundInit,
       roundIteration,
       roundFinalize,
+      forceFinishRound,
+      seasonalDelays,
+      activateEvent,
+      deactivateEvent,
     },
   });
 
   await ensureGameLoops(address, dbUrl);
+  await ensureSeasonalWorkflows(address, dbUrl);
 
   await worker.run();
   await connection.close();
@@ -51,6 +65,41 @@ async function ensureGameLoops(address: string, dbUrl: string): Promise<void> {
       } catch (err) {
         if (err instanceof WorkflowExecutionAlreadyStartedError) {
           console.log(`game loop already running: ${workflowId}`);
+        } else {
+          throw err;
+        }
+      }
+    }
+  } finally {
+    await pool.end();
+  }
+}
+
+/** Поднимает seasonalEventWorkflow для каждого будущего/активного ивента. */
+async function ensureSeasonalWorkflows(address: string, dbUrl: string): Promise<void> {
+  const client = new Client({ connection: await NativeConnection.connect({ address }) });
+  const { createDb, seasonalEvents } = await import("@toys/store");
+  const { db, pool } = createDb(dbUrl);
+  try {
+    const now = new Date();
+    const events = await db.select().from(seasonalEvents);
+    for (const ev of events) {
+      if (ev.endsAt <= now) {
+        continue; // окно прошло
+      }
+      const workflowId = `seasonal-${ev.code}`;
+      try {
+        await client.workflow.start("seasonalEventWorkflow", {
+          workflowId,
+          args: [
+            { code: ev.code, startsAtMs: ev.startsAt.getTime(), endsAtMs: ev.endsAt.getTime() },
+          ],
+          taskQueue: TASK_QUEUE,
+        });
+        console.log(`seasonal workflow started: ${workflowId}`);
+      } catch (err) {
+        if (err instanceof WorkflowExecutionAlreadyStartedError) {
+          console.log(`seasonal workflow already running: ${workflowId}`);
         } else {
           throw err;
         }

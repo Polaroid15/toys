@@ -1,7 +1,14 @@
 import { Context } from "@temporalio/activity";
-import { applyPointsDelta, computePayouts, pickWinner, pointsForRound } from "@toys/game-core";
+import {
+  applyPointsDelta,
+  computePayouts,
+  mergeTheme,
+  pickWinner,
+  pointsForRound,
+} from "@toys/game-core";
 import {
   DEFAULT_ROUND_CONFIG,
+  DEFAULT_THEME,
   REDIS_EVENTS_CHANNEL,
   type RoundConfig,
   RoundConfigSchema,
@@ -19,6 +26,8 @@ import {
   pointsEntries,
   roundMascots,
   rounds,
+  seasonalEvents,
+  forceFinishRound as storeForceFinish,
 } from "@toys/store";
 import { and, asc, eq } from "drizzle-orm";
 import Redis from "ioredis";
@@ -103,9 +112,10 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
         choiceEndTime: new Date(Date.now() + config.bettingWindowSec * 1000),
         iterationsCount: config.iterationsCount,
         config,
+        workflowId: Context.current().info.workflowExecution?.workflowId ?? "unknown",
       })
       .returning({ id: rounds.id });
-    const roundId = created[0]?.id as number;
+    const roundId = created[0]?.id ?? 0;
 
     await db
       .insert(roundMascots)
@@ -139,7 +149,7 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
     for (let i = 0; i < next.length; i++) {
       const rmId = rmRows[i]?.id;
       const m = next[i];
-      if (rmId && m) {
+      if (rmId !== undefined && m !== undefined) {
         await db.update(roundMascots).set({ points: m.points }).where(eq(roundMascots.id, rmId));
       }
     }
@@ -266,7 +276,57 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
     return RoundConfigSchema.parse(rows[0]?.config);
   }
 
-  return { roundInit, roundIteration, roundFinalize };
+  /** Паузы для SeasonalEventWorkflow; результат кэшируется в истории воркфлоу. */
+  async function seasonalDelays(input: {
+    startsAtMs: number;
+    endsAtMs: number;
+  }): Promise<{ msUntilStart: number; msUntilEnd: number }> {
+    const now = Date.now();
+    return {
+      msUntilStart: Math.max(0, input.startsAtMs - now),
+      msUntilEnd: Math.max(0, input.endsAtMs - now),
+    };
+  }
+
+  /** Включение ивента: kill switch в on + рассылка новой темы во все борды. */
+  async function activateEvent(code: string): Promise<void> {
+    const log = Context.current().log;
+    await db.update(seasonalEvents).set({ isEnabled: true }).where(eq(seasonalEvents.code, code));
+    const rows = await db
+      .select()
+      .from(seasonalEvents)
+      .where(eq(seasonalEvents.code, code))
+      .limit(1);
+    const theme = mergeTheme(DEFAULT_THEME, (rows[0]?.theme as object | undefined) ?? null);
+    await publish({ type: "theme", gameId: "*", theme });
+    log.info(`event ${code} activated`);
+  }
+
+  /** Выключение ивента: тема откатывается к дефолтной. */
+  async function deactivateEvent(code: string): Promise<void> {
+    const log = Context.current().log;
+    await db.update(seasonalEvents).set({ isEnabled: false }).where(eq(seasonalEvents.code, code));
+    await publish({ type: "theme", gameId: "*", theme: DEFAULT_THEME });
+    log.info(`event ${code} deactivated`);
+  }
+
+  /** Админский force-finish: логика в @toys/store/forceFinish. */
+  async function forceFinishRound(roundId: number): Promise<{ refunded: number }> {
+    const log = Context.current().log;
+    const res = await storeForceFinish(db, roundId);
+    log.info(`round ${roundId} force-finished, refunded ${res.refunded}`);
+    return { refunded: res.refunded };
+  }
+
+  return {
+    roundInit,
+    roundIteration,
+    roundFinalize,
+    seasonalDelays,
+    activateEvent,
+    deactivateEvent,
+    forceFinishRound,
+  };
 }
 
 function randInt(min: number, max: number): number {

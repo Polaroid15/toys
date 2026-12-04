@@ -126,6 +126,7 @@ export const rounds = pgTable(
     choiceEndTime: timestamp("choice_end_time", { withTimezone: true }).notNull(),
     iterationsCount: integer("iterations_count").notNull(),
     currentIteration: integer("current_iteration").notNull().default(0),
+    workflowId: varchar("workflow_id", { length: 100 }),
     config: jsonb("config").notNull(),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
@@ -203,6 +204,50 @@ export const pointsEntries = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("points_entry_customer_idx").on(t.customerId)],
+);
+
+/** Сезонные ивенты (docs/02): окно + тема; is_enabled = kill switch. */
+export const seasonalEvents = pgTable(
+  "seasonal_event",
+  {
+    id: text("id").primaryKey(),
+    code: varchar("code", { length: 50 }).notNull(),
+    title: varchar("title", { length: 100 }).notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    theme: jsonb("theme"),
+    isEnabled: boolean("is_enabled").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("seasonal_event_code_uidx").on(t.code),
+    index("seasonal_event_window_idx").on(t.startsAt, t.endsAt),
+  ],
+);
+
+/** Фиче-флаги: kill switch для любой механики; payload — настройки. */
+export const featureFlags = pgTable("feature_flag", {
+  code: varchar("code", { length: 50 }).primaryKey(),
+  isEnabled: boolean("is_enabled").notNull().default(false),
+  payload: jsonb("payload"),
+  requiredEventCode: varchar("required_event_code", { length: 50 }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Кто забрал подарок сегодня (unique: клиент × ивент × день). */
+export const customerGiftClaims = pgTable(
+  "customer_gift_claim",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    eventCode: varchar("event_code", { length: 50 }).notNull(),
+    claimedDay: text("claimed_day").notNull(),
+    amount: bigint("amount", { mode: "bigint" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("customer_gift_claim_uidx").on(t.customerId, t.eventCode, t.claimedDay)],
 );
 
 /** Журнал действий админки (кто, что, когда). */

@@ -32,6 +32,20 @@
   let adjustAmount = $state(100);
   let adjustReason = $state("");
 
+  type SeasonalEvent = {
+    code: string; title: string; startsAt: string; endsAt: string;
+    theme: unknown; isEnabled: boolean;
+  };
+  type Flag = { code: string; isEnabled: boolean; payload: unknown; requiredEventCode: string | null };
+  type RoundRow = { id: number; gameId: string; state: string; currentIteration: number; workflowId: string | null };
+
+  let events: SeasonalEvent[] | null = $state(null);
+  let flags: Flag[] | null = $state(null);
+  let rounds: RoundRow[] | null = $state(null);
+  let newEvCode = $state(""); let newEvTitle = $state("");
+  let newEvStarts = $state(""); let newEvEnds = $state("");
+  let giftAmount = $state(100);
+
   async function api<T>(path: string, init?: RequestInit): Promise<T> {
     const res = await fetch(`${BASE}${path}`, {
       ...init,
@@ -80,6 +94,14 @@
       await loadMascots();
     }
     audit = (await api<{ entries: AuditEntry[] }>("/admin/audit?limit=30")).entries;
+    events = (await api<{ events: SeasonalEvent[] }>("/admin/events")).events;
+    flags = (await api<{ flags: Flag[] }>("/admin/flags")).flags;
+    rounds = (await api<{ rounds: RoundRow[] }>("/admin/rounds?limit=15")).rounds;
+    const gift = flags.find((f) => f.code === "gift");
+    if (gift) {
+      const payload = (gift.payload ?? {}) as { amount?: number };
+      giftAmount = payload.amount ?? 100;
+    }
   }
 
   async function loadMascots() {
@@ -136,6 +158,57 @@
     adjustCustomerId = "";
     adjustAmount = 100;
     adjustReason = "";
+    await loadAll();
+  }
+
+  async function createEvent() {
+    if (newEvCode.length < 2 || newEvTitle.length < 2 || !newEvStarts || !newEvEnds) return;
+    await api("/admin/events", {
+      method: "POST",
+      body: JSON.stringify({
+        code: newEvCode, title: newEvTitle,
+        startsAt: new Date(newEvStarts).toISOString(),
+        endsAt: new Date(newEvEnds).toISOString(),
+        theme: {
+          palette: { brand: "#7BC8F0", background: "#0B1220", surface: "#12203A", text: "#EAF4FF" },
+          texts: { greeting: "С наступающим!" },
+        },
+      }),
+    });
+    newEvCode = ""; newEvTitle = "";
+    await loadAll();
+  }
+
+  async function toggleEvent(ev: SeasonalEvent) {
+    await api(`/admin/events/${ev.code}`, { method: "PATCH", body: JSON.stringify({ isEnabled: !ev.isEnabled }) });
+    await loadAll();
+  }
+
+  async function deleteEvent(ev: SeasonalEvent) {
+    await api(`/admin/events/${ev.code}`, { method: "DELETE" });
+    await loadAll();
+  }
+
+  async function toggleFlag(flag: Flag) {
+    await api(`/admin/flags/${flag.code}`, {
+      method: "PUT",
+      body: JSON.stringify({ isEnabled: !flag.isEnabled, payload: flag.payload, requiredEventCode: flag.requiredEventCode }),
+    });
+    await loadAll();
+  }
+
+  async function saveGiftAmount() {
+    const gift = flags?.find((f) => f.code === "gift");
+    if (!gift) return;
+    await api("/admin/flags/gift", {
+      method: "PUT",
+      body: JSON.stringify({ isEnabled: gift.isEnabled, payload: { amount: giftAmount }, requiredEventCode: gift.requiredEventCode }),
+    });
+    await loadAll();
+  }
+
+  async function forceFinish(roundId: number) {
+    await api(`/admin/rounds/${roundId}/force-finish`, { method: "POST" });
     await loadAll();
   }
 
@@ -243,6 +316,94 @@
           <button type="button" class="rounded-xl bg-brand px-4 text-sm font-semibold text-bg" onclick={adjustBalance}>
             Применить
           </button>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="mb-3 text-lg font-medium">Сезонные ивенты</h2>
+        <div class="mb-4 flex flex-col gap-1.5">
+          {#if events}
+            {#each events as ev (ev.code)}
+              <div class="flex items-center gap-2 rounded-xl border border-surface bg-surface px-3 py-2">
+                <button
+                  type="button"
+                  class="flex-1 text-left"
+                  title={new Date(ev.startsAt).toLocaleString("ru-RU") + " → " + new Date(ev.endsAt).toLocaleString("ru-RU")}
+                >
+                  <div class="text-sm font-medium">{ev.title} <span class="text-xs text-text-dim">/{ev.code}</span></div>
+                  <div class="text-xs text-text-dim">
+                    {new Date(ev.startsAt).toLocaleDateString("ru-RU")} — {new Date(ev.endsAt).toLocaleDateString("ru-RU")}
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  class="rounded-full px-3 py-1 text-xs {ev.isEnabled ? 'bg-brand/15 text-brand' : 'bg-surface-raised text-text-dim'}"
+                  onclick={() => toggleEvent(ev)}
+                >
+                  {ev.isEnabled ? "включён" : "выключен"}
+                </button>
+                <button type="button" class="text-xs text-red-400" onclick={() => deleteEvent(ev)}>удалить</button>
+              </div>
+            {/each}
+          {/if}
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <input class="w-28 rounded-xl border border-surface bg-transparent p-2 text-sm outline-none" placeholder="code" bind:value={newEvCode} />
+          <input class="w-40 rounded-xl border border-surface bg-transparent p-2 text-sm outline-none" placeholder="название" bind:value={newEvTitle} />
+          <input type="datetime-local" class="rounded-xl border border-surface bg-transparent p-2 text-sm outline-none" bind:value={newEvStarts} />
+          <input type="datetime-local" class="rounded-xl border border-surface bg-transparent p-2 text-sm outline-none" bind:value={newEvEnds} />
+          <button type="button" class="rounded-xl bg-brand px-4 text-sm font-semibold text-bg" onclick={createEvent}>
+            + Ивент (тема «Новый год»)
+          </button>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="mb-3 text-lg font-medium">Флаги (kill switches)</h2>
+        <div class="mb-3 flex flex-col gap-1.5">
+          {#if flags}
+            {#each flags as flag (flag.code)}
+              <div class="flex items-center gap-3 rounded-xl border border-surface bg-surface px-3 py-2">
+                <span class="flex-1 text-sm">{flag.code}
+                  {#if flag.requiredEventCode}<span class="text-xs text-text-dim">→ {flag.requiredEventCode}</span>{/if}
+                </span>
+                <button
+                  type="button"
+                  class="rounded-full px-3 py-1 text-xs {flag.isEnabled ? 'bg-brand/15 text-brand' : 'bg-surface-raised text-text-dim'}"
+                  onclick={() => toggleFlag(flag)}
+                >
+                  {flag.isEnabled ? "on" : "off"}
+                </button>
+              </div>
+            {/each}
+          {/if}
+        </div>
+        <div class="flex items-center gap-2 text-sm">
+          <span class="text-text-dim">Сумма подарка:</span>
+          <input type="number" class="w-24 rounded-xl border border-surface bg-transparent p-2 outline-none" bind:value={giftAmount} />
+          <button type="button" class="rounded-xl bg-brand px-3 py-1.5 text-xs font-semibold text-bg" onclick={saveGiftAmount}>
+            Сохранить
+          </button>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="mb-3 text-lg font-medium">Раунды (последние)</h2>
+        <div class="flex flex-col gap-1">
+          {#if rounds}
+            {#each rounds as r (r.id)}
+              <div class="flex items-center gap-3 rounded-lg border border-surface bg-surface px-3 py-1.5 text-xs">
+                <span class="w-10 font-mono">#{r.id}</span>
+                <span class="w-20">{r.gameId}</span>
+                <span class="w-24 {r.state === 'finished' ? 'text-text-dim' : 'text-brand'}">{r.state} {r.currentIteration}/…</span>
+                {#if r.state !== 'finished'}
+                  <button type="button" class="rounded-full bg-red-500/15 px-3 py-1 text-red-400" onclick={() => forceFinish(r.id)}>
+                    force-finish (возврат ставок)
+                  </button>
+                {/if}
+              </div>
+            {/each}
+          {/if}
         </div>
       </section>
 

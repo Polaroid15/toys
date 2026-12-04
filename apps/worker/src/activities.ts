@@ -14,6 +14,10 @@ const instance = makeRoundActivities({
 export const roundInit = instance.roundInit;
 export const roundIteration = instance.roundIteration;
 export const roundFinalize = instance.roundFinalize;
+export const forceFinishRound = instance.forceFinishRound;
+export const seasonalDelays = instance.seasonalDelays;
+export const activateEvent = instance.activateEvent;
+export const deactivateEvent = instance.deactivateEvent;
 
 export async function greet(name: string): Promise<string> {
   Context.current().log.info(`greeting ${name}`);

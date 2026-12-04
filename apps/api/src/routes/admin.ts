@@ -1,11 +1,25 @@
+import type { Client } from "@temporalio/client";
+import { WorkflowExecutionAlreadyStartedError } from "@temporalio/client";
 import { DEFAULT_ROUND_CONFIG, RoundConfigSchema } from "@toys/shared";
 import type { Db } from "@toys/store";
-import { auditLog, credit, debit, games, inTransaction, mascots } from "@toys/store";
+import {
+  auditLog,
+  credit,
+  debit,
+  featureFlags,
+  forceFinishRound,
+  games,
+  inTransaction,
+  mascots,
+  rounds,
+  seasonalEvents,
+} from "@toys/store";
 import { desc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAdmin } from "../auth.js";
 import { publishBalanceEvent } from "../bets.js";
+import { invalidateThemeCache } from "../theme.js";
 
 const GameUpsertBody = z.object({
   id: z.string().min(1).max(50).optional(),
@@ -38,7 +52,12 @@ const BalanceAdjustBody = z.object({
   reason: z.string().min(3).max(200),
 });
 
-export function registerAdminRoutes(app: FastifyInstance, db: Db): void {
+export function registerAdminRoutes(
+  app: FastifyInstance,
+  db: Db,
+  temporal: () => Promise<Client>,
+): void {
+  registerSeasonalAdminRoutes(app, db, temporal);
   app.get("/admin/games", { preHandler: requireAdmin }, async () => {
     const rows = await db.select().from(games).orderBy(games.createdAt);
     return { games: rows };
@@ -170,6 +189,228 @@ export function registerAdminRoutes(app: FastifyInstance, db: Db): void {
     const rows = await db.select().from(auditLog).orderBy(desc(auditLog.id)).limit(limit);
     return { entries: rows };
   });
+}
+
+// ---------- Сезонный движок (docs/02) ----------
+
+const EventBody = z.object({
+  code: z
+    .string()
+    .min(2)
+    .max(50)
+    .regex(/^[a-z0-9_-]+$/),
+  title: z.string().min(2).max(100),
+  startsAt: z.string().datetime(),
+  endsAt: z.string().datetime(),
+  theme: z.record(z.string(), z.unknown()).optional().nullable(),
+});
+
+export function registerSeasonalAdminRoutes(
+  app: FastifyInstance,
+  db: Db,
+  temporal: () => Promise<Client>,
+): void {
+  app.get("/admin/events", { preHandler: requireAdmin }, async () => {
+    const rows = await db.select().from(seasonalEvents).orderBy(desc(seasonalEvents.startsAt));
+    return { events: rows };
+  });
+
+  app.post("/admin/events", { preHandler: requireAdmin }, async (req, reply) => {
+    const body = EventBody.parse(req.body);
+    const startsAt = new Date(body.startsAt);
+    const endsAt = new Date(body.endsAt);
+    if (endsAt <= startsAt) {
+      return reply
+        .code(400)
+        .send({ code: "bad_window", message: "endsAt должен быть после startsAt" });
+    }
+    const created = await db
+      .insert(seasonalEvents)
+      .values({
+        id: body.code,
+        code: body.code,
+        title: body.title,
+        startsAt,
+        endsAt,
+        theme: (body.theme as object) ?? null,
+        isEnabled: true,
+      })
+      .onConflictDoUpdate({
+        target: seasonalEvents.code,
+        set: { title: body.title, startsAt, endsAt, theme: (body.theme as object) ?? null },
+      })
+      .returning();
+    await startSeasonalWorkflow(temporal, body.code, startsAt, endsAt);
+    await audit(db, req, "event.upsert", body);
+    invalidateThemeCache();
+    return reply.code(201).send(created[0]);
+  });
+
+  app.patch("/admin/events/:code", { preHandler: requireAdmin }, async (req, reply) => {
+    const { code } = req.params as { code: string };
+    const body = z
+      .object({
+        title: z.string().min(2).max(100).optional(),
+        isEnabled: z.boolean().optional(),
+        theme: z.record(z.string(), z.unknown()).optional().nullable(),
+      })
+      .parse(req.body);
+    const updated = await db
+      .update(seasonalEvents)
+      .set({
+        ...(body.title !== undefined ? { title: body.title } : {}),
+        ...(body.isEnabled !== undefined ? { isEnabled: body.isEnabled } : {}),
+        ...(body.theme !== undefined ? { theme: (body.theme as object) ?? null } : {}),
+      })
+      .where(eq(seasonalEvents.code, code))
+      .returning();
+    if (!updated[0]) {
+      return reply.code(404).send({ code: "not_found", message: "event not found" });
+    }
+    await audit(db, req, "event.patch", { code, ...body });
+    invalidateThemeCache();
+    // kill switch: выключение ивента = снять активность сразу (тема откатится по кэшу/workflow)
+    if (body.isEnabled === false) {
+      const handle = clientHandle(temporal, `seasonal-${code}`);
+      await handle.cancel().catch(() => undefined);
+    }
+    return updated[0];
+  });
+
+  app.delete("/admin/events/:code", { preHandler: requireAdmin }, async (req, reply) => {
+    const { code } = req.params as { code: string };
+    const handle = clientHandle(temporal, `seasonal-${code}`);
+    await handle.cancel().catch(() => undefined);
+    const deleted = await db
+      .delete(seasonalEvents)
+      .where(eq(seasonalEvents.code, code))
+      .returning();
+    if (!deleted[0]) {
+      return reply.code(404).send({ code: "not_found", message: "event not found" });
+    }
+    await audit(db, req, "event.delete", { code });
+    invalidateThemeCache();
+    return { ok: true };
+  });
+
+  // ---------- Флаги ----------
+
+  app.get("/admin/flags", { preHandler: requireAdmin }, async () => {
+    const rows = await db.select().from(featureFlags).orderBy(featureFlags.code);
+    return { flags: rows };
+  });
+
+  app.put("/admin/flags/:code", { preHandler: requireAdmin }, async (req, reply) => {
+    const { code } = req.params as { code: string };
+    const body = z
+      .object({
+        isEnabled: z.boolean(),
+        payload: z.record(z.string(), z.unknown()).optional().nullable(),
+        requiredEventCode: z.string().max(50).optional().nullable(),
+      })
+      .parse(req.body);
+    const upserted = await db
+      .insert(featureFlags)
+      .values({
+        code,
+        isEnabled: body.isEnabled,
+        payload: (body.payload as object) ?? null,
+        requiredEventCode: body.requiredEventCode ?? null,
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: featureFlags.code,
+        set: {
+          isEnabled: body.isEnabled,
+          payload: (body.payload as object) ?? null,
+          requiredEventCode: body.requiredEventCode ?? null,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    await audit(db, req, "flag.upsert", { code, ...body });
+    invalidateThemeCache();
+    return reply.code(201).send(upserted[0]);
+  });
+
+  // ---------- Раунды ----------
+
+  app.get("/admin/rounds", { preHandler: requireAdmin }, async (req) => {
+    const limit = z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .default(20)
+      .parse((req.query as { limit?: string }).limit);
+    const rows = await db.select().from(rounds).orderBy(desc(rounds.id)).limit(limit);
+    return { rounds: rows };
+  });
+
+  app.post("/admin/rounds/:id/force-finish", { preHandler: requireAdmin }, async (req, reply) => {
+    const id = z.coerce
+      .number()
+      .int()
+      .positive()
+      .parse((req.params as { id: string }).id);
+    const rows = await db
+      .select({ workflowId: rounds.workflowId, state: rounds.state })
+      .from(rounds)
+      .where(eq(rounds.id, id))
+      .limit(1);
+    const round = rows[0];
+    if (!round) {
+      return reply.code(404).send({ code: "not_found", message: "round not found" });
+    }
+    if (round.workflowId) {
+      const handle = clientHandle(temporal, round.workflowId);
+      await handle.cancel().catch(() => undefined);
+    }
+    const result = await forceFinishRound(db, id);
+    await audit(db, req, "round.force_finish", { id, ...result });
+    return result;
+  });
+}
+
+function clientHandle(temporal: () => Promise<Client>, workflowId: string) {
+  // handle создается лениво — temporal() может кинуть при недоступности
+  return {
+    cancel: async () => {
+      const client = await temporal();
+      await client.workflow.getHandle(workflowId).cancel();
+    },
+  };
+}
+
+async function startSeasonalWorkflow(
+  temporal: () => Promise<Client>,
+  code: string,
+  startsAt: Date,
+  endsAt: Date,
+): Promise<void> {
+  const client = await temporal();
+  try {
+    await client.workflow.start("seasonalEventWorkflow", {
+      workflowId: `seasonal-${code}`,
+      args: [{ code, startsAtMs: startsAt.getTime(), endsAtMs: endsAt.getTime() }],
+      taskQueue: "toys-main",
+    });
+  } catch (err) {
+    if (err instanceof WorkflowExecutionAlreadyStartedError) {
+      // даты могли поменяться — перезапускаем с новым окном
+      await client.workflow
+        .getHandle(`seasonal-${code}`)
+        .cancel()
+        .catch(() => undefined);
+      await client.workflow.start("seasonalEventWorkflow", {
+        workflowId: `seasonal-${code}`,
+        args: [{ code, startsAtMs: startsAt.getTime(), endsAtMs: endsAt.getTime() }],
+        taskQueue: "toys-main",
+      });
+    } else {
+      throw err;
+    }
+  }
 }
 
 async function gameIdBySlug(db: Db, slug: string): Promise<string | null> {

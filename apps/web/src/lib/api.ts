@@ -1,4 +1,11 @@
-import type { GameDto, LeaderboardResponse, MeResponse, RoundDto } from "@toys/shared";
+import type {
+  GameDto,
+  LeaderboardResponse,
+  MeResponse,
+  RoundDto,
+  Theme,
+  ThemeResponse,
+} from "@toys/shared";
 
 const BASE = import.meta.env.DEV ? "/api" : "";
 
@@ -135,4 +142,20 @@ export async function fetchLeaderboard(): Promise<LeaderboardResponse> {
 
 export async function updateUsername(username: string): Promise<void> {
   await call("/me", { method: "PATCH", body: JSON.stringify({ username }) });
+}
+
+export async function fetchTheme(): Promise<ThemeResponse> {
+  return call<ThemeResponse>("/theme");
+}
+
+export type FeaturesActive = {
+  gift: { active: boolean; eventCode: string | null; claimedToday: boolean; amount: number };
+};
+
+export async function fetchFeaturesActive(): Promise<FeaturesActive> {
+  return call<FeaturesActive>("/features/active");
+}
+
+export async function claimGift(): Promise<{ amount: number; balance: number }> {
+  return call("/gifts/claim", { method: "POST" });
 }

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import fastifyStatic from "@fastify/static";
 import { Client, Connection } from "@temporalio/client";
-import { DEFAULT_THEME, type ThemeResponse } from "@toys/shared";
+import type { ThemeResponse } from "@toys/shared";
 import { createDb } from "@toys/store";
 import Fastify from "fastify";
 import { env } from "./env.js";
@@ -12,7 +12,9 @@ import { registerAuthRoutes } from "./routes/auth.js";
 import { registerGameRoutes } from "./routes/games.js";
 import { registerLeaderboardRoutes } from "./routes/leaderboard.js";
 import { registerMeRoutes } from "./routes/me.js";
+import { registerSeasonalRoutes } from "./routes/seasonal.js";
 import { setupSockets } from "./socket.js";
+import { invalidateThemeCache, resolveTheme } from "./theme.js";
 
 await startOtel();
 
@@ -53,11 +55,12 @@ registerAuthRoutes(app, db);
 registerMeRoutes(app, db);
 registerGameRoutes(app, db);
 registerLeaderboardRoutes(app, db);
-registerAdminRoutes(app, db);
+registerAdminRoutes(app, db, temporal);
+registerSeasonalRoutes(app, db);
 
 app.get("/theme", async (): Promise<ThemeResponse> => {
-  // Этап 2: сезонный движок подставит activeEvent
-  return { activeEvent: null, theme: DEFAULT_THEME };
+  const resolved = await resolveTheme(db);
+  return { activeEvent: resolved.activeEvent?.code ?? null, theme: resolved.theme };
 });
 
 app.get("/health/live", async () => ({ status: "ok" }));

@@ -16,3 +16,10 @@ export {
   pickWinner,
   type RoundTimingInput,
 } from "./rounds.js";
+export {
+  type EventWindow,
+  isEventActive,
+  isFeatureActive,
+  mergeTheme,
+  type ThemeLayer,
+} from "./seasonal.js";

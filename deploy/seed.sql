@@ -40,3 +40,17 @@ JOIN game g ON g.slug = t.game_slug
 WHERE NOT EXISTS (
   SELECT 1 FROM mascot m WHERE m.game_id = g.id AND m.image_url = t.image_url
 );
+
+-- Этап 2: сезонный ивент «Новый год 2027» + флаг подарка
+INSERT INTO seasonal_event (id, code, title, starts_at, ends_at, theme, is_enabled)
+VALUES (
+  'new_year_2027', 'new_year_2027', 'Новый год 2027',
+  '2026-12-20T00:00:00+00:00', '2027-01-15T23:59:59+00:00',
+  '{"palette":{"brand":"#7BC8F0","background":"#0B1220","surface":"#12203A","text":"#EAF4FF"},"assets":{},"texts":{"greeting":"С наступающим!","gift_title":"Подарок от Деда Мороза"}}'::jsonb,
+  true
+)
+ON CONFLICT (code) DO NOTHING;
+
+INSERT INTO feature_flag (code, is_enabled, payload, required_event_code)
+VALUES ('gift', true, '{"amount":100}'::jsonb, 'new_year_2027')
+ON CONFLICT (code) DO UPDATE SET payload = EXCLUDED.payload, required_event_code = EXCLUDED.required_event_code;
