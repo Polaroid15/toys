@@ -1,0 +1,24 @@
+// Alloy: сбор docker-логов в Loki (dev-grade; для прода — выделенный shipper)
+loki.write "loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "toys_logs" {
+  targets = discovery.docker.containers.targets
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "toys" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.toys_logs.output
+  forward_to = [loki.write.loki]
+}

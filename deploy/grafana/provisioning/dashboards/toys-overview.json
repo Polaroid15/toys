@@ -1,0 +1,30 @@
+{
+  "title": "Toys — обзор",
+  "uid": "toys-overview",
+  "timezone": "browser",
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Логи API (ошибки)",
+      "type": "logs",
+      "gridPos": { "x": 0, "y": 0, "w": 24, "h": 8 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        { "expr": "{job=\"docker\", container=\"toys-api-1\"} |= \"error\"", "refId": "A" }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Все логи api+worker",
+      "type": "logs",
+      "gridPos": { "x": 0, "y": 8, "w": 24, "h": 12 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        { "expr": "{job=\"docker\"} | container =~ \"toys-(api|worker)-1\"", "refId": "A" }
+      ]
+    }
+  ],
+  "schemaVersion": 39,
+  "version": 1
+}
