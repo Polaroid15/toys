@@ -166,6 +166,10 @@ export async function claimSecondChance(
   return call("/second-chance/claim", { method: "POST", body: JSON.stringify(input) });
 }
 
+export async function requestTopup(stars: number): Promise<{ url: string }> {
+  return call("/topup", { method: "POST", body: JSON.stringify({ stars }) });
+}
+
 export async function fetchTheme(): Promise<ThemeResponse> {
   return call<ThemeResponse>("/theme");
 }

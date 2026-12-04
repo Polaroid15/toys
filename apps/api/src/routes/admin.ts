@@ -19,6 +19,7 @@ import { desc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAdmin } from "../auth.js";
+import { broadcastMessage } from "../bot.js";
 import { publishBalanceEvent } from "../choices.js";
 import { invalidateThemeCache } from "../theme.js";
 
@@ -189,6 +190,13 @@ export function registerAdminRoutes(
       .parse((req.query as { limit?: string }).limit);
     const rows = await db.select().from(auditLog).orderBy(desc(auditLog.id)).limit(limit);
     return { entries: rows };
+  });
+
+  app.post("/admin/broadcast", { preHandler: requireAdmin }, async (req, reply) => {
+    const body = z.object({ text: z.string().min(1).max(3500) }).parse(req.body);
+    const res = await broadcastMessage(db, body.text);
+    await audit(db, req, "broadcast", { text: body.text, ...res });
+    return res;
   });
 
   // ---------- Боты-наполнители ----------

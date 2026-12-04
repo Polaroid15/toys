@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import {
   activateEvent,
   botWave,
+  creditPayment,
   deactivateEvent,
   forceFinishRound,
   greet,
@@ -33,6 +34,7 @@ async function run(): Promise<void> {
       roundIteration,
       roundFinalize,
       botWave,
+      creditPayment,
       awardDailyPrizes,
       forceFinishRound,
       seasonalDelays,

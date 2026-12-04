@@ -2,7 +2,7 @@
   import { onDestroy, onMount } from "svelte";
   import { Coins, Users, WifiOff } from "lucide-svelte";
   import type { GameEvent, RoundDto } from "@toys/shared";
-  import { ApiError, claimSecondChance, fetchActiveRound, fetchMe, makeChoice } from "../api.js";
+  import { ApiError, claimSecondChance, fetchActiveRound, fetchMe, makeChoice, requestTopup } from "../api.js";
   import { connectGameSocket, joinGameRoom, leaveGameRoom } from "../socket.js";
   import { navigate } from "../router.js";
   import { hapticLight } from "../telegram.js";
@@ -114,6 +114,18 @@
     }
   }
 
+  async function topup() {
+    try {
+      const res = await requestTopup(100);
+      window.open(res.url, "_blank");
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 503) {
+        lastWinBanner = { title: "Пополнение скоро появится", subtitle: "Магазин в разработке" };
+        setTimeout(() => (lastWinBanner = null), 3000);
+      }
+    }
+  }
+
   async function submitBet(mascotId: number) {
     if (!round || placing) {
       return;
@@ -143,9 +155,16 @@
 
 <div class="mb-3 flex items-center justify-between">
   <button type="button" class="text-sm text-text-dim" onclick={() => navigate("/game")}>← Варианты</button>
-  <div class="flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-sm font-semibold">
-    <Coins size={16} strokeWidth={1.5} class="text-brand" />
-    {balance}
+  <div class="flex items-center gap-1.5">
+    <div class="flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-sm font-semibold">
+      <Coins size={16} strokeWidth={1.5} class="text-brand" />
+      {balance}
+    </div>
+    <button
+      type="button"
+      class="rounded-full bg-brand/15 px-2.5 py-1.5 text-xs font-semibold text-brand active:bg-brand/30"
+      onclick={topup}
+    >+</button>
   </div>
 </div>
 

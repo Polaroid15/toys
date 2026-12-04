@@ -250,6 +250,22 @@ export const customerGiftClaims = pgTable(
   (t) => [uniqueIndex("customer_gift_claim_uidx").on(t.customerId, t.eventCode, t.claimedDay)],
 );
 
+/** Платежи Telegram Stars (идемпотентность по charge_id). */
+export const payments = pgTable(
+  "payment",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    chargeId: varchar("charge_id", { length: 100 }).notNull(),
+    amount: bigint("amount", { mode: "bigint" }).notNull(),
+    status: varchar("status", { length: 20 }).notNull().default("paid"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("payment_charge_uidx").on(t.chargeId)],
+);
+
 /** «Второй шанс»: возврат части поддержки за неугаданный раунд (1 раз на раунд). */
 export const customerSecondChance = pgTable(
   "customer_second_chance",

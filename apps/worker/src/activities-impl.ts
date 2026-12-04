@@ -26,6 +26,7 @@ import {
   featureFlags,
   inTransaction,
   mascots,
+  payments,
   pointsEntries,
   roundMascots,
   rounds,
@@ -286,6 +287,42 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
     return RoundConfigSchema.parse(rows[0]?.config);
   }
 
+  /** Зачисление Telegram Stars: идемпотентно по charge_id (payments). */
+  async function creditPayment(input: {
+    customerId: string;
+    chargeId: string;
+    amount: number;
+  }): Promise<{ credited: boolean }> {
+    let credited = false;
+    let balance = 0;
+    await inTransaction(db, async (tx) => {
+      const inserted = await tx
+        .insert(payments)
+        .values({
+          customerId: input.customerId,
+          chargeId: input.chargeId,
+          amount: BigInt(input.amount),
+          status: "paid",
+        })
+        .onConflictDoNothing()
+        .returning({ id: payments.id });
+      if (!inserted[0]) {
+        return; // повторная доставка — уже зачислено
+      }
+      balance = Number(
+        await credit(tx, input.customerId, input.amount, "Purchase", {
+          sourceType: "stars",
+          sourceId: { chargeId: input.chargeId },
+        }),
+      );
+      credited = true;
+    });
+    if (credited) {
+      await publish({ type: "balance", customerId: input.customerId, balance });
+    }
+    return { credited };
+  }
+
   /** Паузы для SeasonalEventWorkflow; результат кэшируется в истории воркфлоу. */
   async function seasonalDelays(input: {
     startsAtMs: number;
@@ -511,6 +548,7 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
     roundIteration,
     roundFinalize,
     botWave,
+    creditPayment,
     awardDailyPrizes,
     seasonalDelays,
     activateEvent,

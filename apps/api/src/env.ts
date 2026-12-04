@@ -21,6 +21,8 @@ const Env = z.object({
         .filter((x) => x.length > 0)
         .map((x) => BigInt(x)),
     ),
+  /** Секрет вебхука Telegram-платежей (prod). */
+  TELEGRAM_WEBHOOK_SECRET: z.string().optional(),
   /** Dev-вход без Telegram: только при NODE_ENV=development. */
   ALLOW_DEV_AUTH: z
     .string()
