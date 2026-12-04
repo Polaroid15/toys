@@ -250,6 +250,23 @@ export const customerGiftClaims = pgTable(
   (t) => [uniqueIndex("customer_gift_claim_uidx").on(t.customerId, t.eventCode, t.claimedDay)],
 );
 
+/** «Второй шанс»: возврат части поддержки за неугаданный раунд (1 раз на раунд). */
+export const customerSecondChance = pgTable(
+  "customer_second_chance",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    roundId: bigint("round_id", { mode: "number" })
+      .notNull()
+      .references(() => rounds.id),
+    amount: bigint("amount", { mode: "bigint" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("customer_second_chance_uidx").on(t.customerId, t.roundId)],
+);
+
 /** Ежедневные награды: лестница входов (уникально: игрок × день). */
 export const customerDailyRewards = pgTable(
   "customer_daily_reward",

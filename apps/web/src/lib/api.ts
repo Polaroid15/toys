@@ -160,6 +160,12 @@ export async function claimDailyReward(): Promise<{ amount: number; streak: numb
   return call("/daily-rewards/claim", { method: "POST" });
 }
 
+export async function claimSecondChance(
+  input: { roundId: number },
+): Promise<{ amount: number; balance: number }> {
+  return call("/second-chance/claim", { method: "POST", body: JSON.stringify(input) });
+}
+
 export async function fetchTheme(): Promise<ThemeResponse> {
   return call<ThemeResponse>("/theme");
 }

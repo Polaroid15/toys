@@ -2,7 +2,7 @@
   import { onDestroy, onMount } from "svelte";
   import { Coins, Users, WifiOff } from "lucide-svelte";
   import type { GameEvent, RoundDto } from "@toys/shared";
-  import { ApiError, fetchActiveRound, fetchMe, makeChoice } from "../api.js";
+  import { ApiError, claimSecondChance, fetchActiveRound, fetchMe, makeChoice } from "../api.js";
   import { connectGameSocket, joinGameRoom, leaveGameRoom } from "../socket.js";
   import { navigate } from "../router.js";
   import { hapticLight } from "../telegram.js";
@@ -18,6 +18,8 @@
   let placing = $state(false);
   let offline = $state(false);
   let lastWinBanner: { title: string; subtitle: string } | null = $state(null);
+  let secondChanceRoundId: number | null = $state(null);
+  let secondChanceBusy = $state(false);
   let now = $state(Date.now());
 
   let socket: ReturnType<typeof connectGameSocket> | null = null;
@@ -63,6 +65,13 @@
           lastWinBanner = { title: `Победил: ${winner.title}`, subtitle: "Новый раунд вот-вот начнётся" };
           setTimeout(() => (lastWinBanner = null), 4000);
         }
+        const myLost = event.round.mascots.some(
+          (m) => myChoicesThisRound.has(m.id) && m.isWin === false,
+        );
+        const myWon = event.round.mascots.some(
+          (m) => myChoicesThisRound.has(m.id) && m.isWin === true,
+        );
+        secondChanceRoundId = myLost && !myWon ? event.round.roundId : null;
         myChoicesThisRound = new Set();
         selectedMascotId = null;
       } else if (event.type === "balance") {
@@ -88,6 +97,22 @@
     socket?.disconnect();
     socket = null;
   });
+
+  async function useSecondChance() {
+    if (secondChanceRoundId === null || secondChanceBusy) return;
+    secondChanceBusy = true;
+    try {
+      const res = await claimSecondChance({ roundId: secondChanceRoundId });
+      balance = res.balance;
+      lastWinBanner = { title: `Второй шанс: +${res.amount} звёзд`, subtitle: "Часть поддержки возвращена" };
+    } catch {
+      lastWinBanner = null;
+    } finally {
+      secondChanceRoundId = null;
+      secondChanceBusy = false;
+      setTimeout(() => (lastWinBanner = null), 3000);
+    }
+  }
 
   async function submitBet(mascotId: number) {
     if (!round || placing) {
@@ -128,6 +153,20 @@
   <div class="mb-3 flex items-center justify-center gap-2 rounded-xl bg-surface py-2 text-xs text-text-dim">
     <WifiOff size={14} strokeWidth={1.5} />
     Переподключение… выбор временно недоступен
+  </div>
+{/if}
+
+{#if secondChanceRoundId !== null}
+  <div class="mb-3 flex items-center justify-between rounded-2xl border border-brand/40 bg-surface p-3">
+    <div class="text-xs text-text-dim">Не угадал? Верни часть поддержки</div>
+    <button
+      type="button"
+      class="rounded-full bg-brand px-3 py-1.5 text-xs font-semibold text-bg active:bg-brand-strong"
+      disabled={secondChanceBusy}
+      onclick={useSecondChance}
+    >
+      {secondChanceBusy ? "…" : "Второй шанс"}
+    </button>
   </div>
 {/if}
 
