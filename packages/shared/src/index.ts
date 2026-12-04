@@ -130,6 +130,7 @@ export const MeResponse = z.object({
   totalPoints: z.number(),
   roundsPlayed: z.number(),
   bestPrize: z.number(),
+  referralCode: z.string().nullable(),
   isAdmin: z.boolean(),
 });
 export type MeResponse = z.infer<typeof MeResponse>;

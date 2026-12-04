@@ -166,6 +166,17 @@ export async function claimSecondChance(
   return call("/second-chance/claim", { method: "POST", body: JSON.stringify(input) });
 }
 
+export type ReferralsInfo = {
+  code: string | null;
+  bonus: number;
+  invited: { username: string | null; firstGameDone: boolean }[];
+  activatedCount: number;
+};
+
+export async function fetchReferrals(): Promise<ReferralsInfo> {
+  return call<ReferralsInfo>("/referrals");
+}
+
 export async function requestTopup(stars: number): Promise<{ url: string }> {
   return call("/topup", { method: "POST", body: JSON.stringify({ stars }) });
 }

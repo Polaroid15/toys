@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { UserRound } from "lucide-svelte";
+  import { Gift, UserRound } from "lucide-svelte";
   import { fetchMe, updateUsername, ApiError } from "../api.js";
+  import { navigate } from "../router.js";
   import type { MeResponse } from "@toys/shared";
 
   let me = $state<MeResponse | null>(null);
@@ -78,9 +79,13 @@
       {message || "Сохранить"}
     </button>
 
-    <div class="flex items-center justify-between rounded-2xl border border-surface-raised bg-surface p-4 opacity-50">
+    <button
+      type="button"
+      class="flex w-full items-center justify-between rounded-2xl border border-surface-raised bg-surface p-4"
+      onclick={() => navigate("/profile/referrals")}
+    >
       <span class="text-sm">Рефералы</span>
-      <span class="rounded-full bg-brand/15 px-2 py-0.5 text-[10px] tracking-wide text-brand">SOON</span>
-    </div>
+      <Gift size={16} strokeWidth={1.5} class="text-brand" />
+    </button>
   </div>
 {/if}

@@ -23,6 +23,8 @@ export const customers = pgTable(
     /** Отображаемое имя (меняется свободно; Telegram-данные хранятся отдельно). */
     username: varchar("username", { length: 100 }),
     isBot: boolean("is_bot").notNull().default(false),
+    referralCode: varchar("referral_code", { length: 30 }),
+    referredBy: uuid("referred_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 
     // Полный профиль из Telegram initData (docs/02, «Авторизация»)

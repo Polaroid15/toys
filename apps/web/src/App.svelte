@@ -11,6 +11,7 @@
   import Leaderboard from "./lib/pages/Leaderboard.svelte";
   import Shop from "./lib/pages/Shop.svelte";
   import Profile from "./lib/pages/Profile.svelte";
+  import Referrals from "./lib/pages/Referrals.svelte";
 
   let route: Route = $state(parseHash());
   let authState: "loading" | "ok" | "error" = $state("loading");
@@ -117,6 +118,8 @@
         <Leaderboard />
       {:else if route.page === "shop"}
         <Shop />
+      {:else if route.page === "referrals"}
+        <Referrals />
       {:else}
         <Profile />
       {/if}

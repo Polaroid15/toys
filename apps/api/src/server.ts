@@ -13,6 +13,7 @@ import { registerAuthRoutes } from "./routes/auth.js";
 import { registerGameRoutes } from "./routes/games.js";
 import { registerDailyRoutes } from "./routes/daily.js";
 import { registerSecondChanceRoutes } from "./routes/secondChance.js";
+import { registerReferralRoutes } from "./routes/referrals.js";
 import { registerLeaderboardRoutes } from "./routes/leaderboard.js";
 import { registerMeRoutes } from "./routes/me.js";
 import { registerSeasonalRoutes } from "./routes/seasonal.js";
@@ -63,6 +64,7 @@ registerAdminRoutes(app, db, temporal);
 registerSeasonalRoutes(app, db);
 registerDailyRoutes(app, db);
 registerSecondChanceRoutes(app, db);
+registerReferralRoutes(app, db);
 
 app.get("/theme", async (): Promise<ThemeResponse> => {
   const resolved = await resolveTheme(db);

@@ -46,7 +46,7 @@ export function registerAuthRoutes(app: FastifyInstance, db: Db): void {
       return reply.code(400).send({ code: "invalid_request", message: "initData required" });
     }
     try {
-      const { user, authDate } = validateInitData(
+      const { user, authDate, referralCode } = validateInitData(
         parsed.data.initData,
         env.TELEGRAM_BOT_TOKEN,
         env.TELEGRAM_AUTH_MAX_AGE_SEC,
@@ -56,6 +56,7 @@ export function registerAuthRoutes(app: FastifyInstance, db: Db): void {
         tgUser: user,
         authDate,
         location: parsed.data.location,
+        referralCode: referralCode ?? null,
       });
       await giveSignupGiftOnce(db, customer.id);
       const telegramUserId = BigInt(user.id);

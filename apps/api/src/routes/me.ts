@@ -2,6 +2,8 @@ import type { MeResponse } from "@toys/shared";
 import type { Db } from "@toys/store";
 import { choices, customers, getBalance, pointsEntries } from "@toys/store";
 import { and, countDistinct, eq, max, sql } from "drizzle-orm";
+import { randomBytes } from "node:crypto";
+import { isNull } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth.js";
@@ -16,7 +18,7 @@ export function registerMeRoutes(app: FastifyInstance, db: Db): void {
 
     const [customer, balance, pointsRows, playRows, bestWinRows] = await Promise.all([
       db
-        .select({ tg: customers.telegramUserId, username: customers.username })
+        .select({ tg: customers.telegramUserId, username: customers.username, referralCode: customers.referralCode })
         .from(customers)
         .where(eq(customers.id, customerId))
         .limit(1),
@@ -35,6 +37,21 @@ export function registerMeRoutes(app: FastifyInstance, db: Db): void {
         .where(and(eq(choices.customerId, customerId), eq(choices.isWin, true))),
     ]);
 
+    // Реферальный код: генерируем при первом запросе профиля
+    let code: string | null = customer[0]?.referralCode ?? null;
+    if (!code) {
+      // генерируем и пишем; при коллизии уникального индекса — ещё попытка
+      for (let attempt = 0; attempt < 3 && !code; attempt++) {
+        const candidate = generateReferralCode();
+        const updated = await db
+          .update(customers)
+          .set({ referralCode: candidate })
+          .where(and(eq(customers.id, customerId), isNull(customers.referralCode)))
+          .returning({ referralCode: customers.referralCode });
+        code = updated[0]?.referralCode ?? null;
+      }
+    }
+
     return {
       customerId,
       telegramUserId: (customer[0]?.tg ?? 0n).toString(),
@@ -43,6 +60,7 @@ export function registerMeRoutes(app: FastifyInstance, db: Db): void {
       totalPoints: pointsRows[0]?.total ?? 0,
       roundsPlayed: playRows[0]?.rounds ?? 0,
       bestPrize: Number(bestWinRows[0]?.best ?? 0n),
+      referralCode: code,
       isAdmin: req.customer?.isAdmin ?? false,
     };
   });
@@ -63,4 +81,8 @@ export function registerMeRoutes(app: FastifyInstance, db: Db): void {
     }
     return { ok: true, username: updated[0].username };
   });
+}
+
+function generateReferralCode(): string {
+  return randomBytes(6).toString("base64url").slice(0, 8);
 }

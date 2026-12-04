@@ -42,6 +42,8 @@ export type UpsertTelegramData = {
   tgUser: TelegramUser | null;
   authDate: Date | null;
   location: AuthLocation | null;
+  /** Код приглашения из start_param (ref_...); учитывается только при первом входе. */
+  referralCode?: string | null;
 };
 
 declare module "fastify" {
@@ -58,7 +60,7 @@ export function validateInitData(
   initData: string,
   botToken: string,
   maxAgeSec: number,
-): { user: TelegramUser; authDate: Date } {
+): { user: TelegramUser; authDate: Date; referralCode?: string } {
   const params = new URLSearchParams(initData);
   const hash = params.get("hash");
   if (!hash) {
@@ -91,7 +93,9 @@ export function validateInitData(
   if (!user?.id) {
     throw new AuthError("initData: no user.id");
   }
-  return { user, authDate };
+  const startParam = params.get("start_param");
+  const referralCode = startParam?.startsWith("ref_") ? startParam.slice(4) : undefined;
+  return { user, authDate, referralCode };
 }
 
 export class AuthError extends Error {}
@@ -136,12 +140,23 @@ export async function upsertTelegramCustomer(
     return existing[0];
   }
 
+  let referredBy: string | null = null;
+  if (data.referralCode) {
+    const referrer = await db
+      .select({ id: customers.id })
+      .from(customers)
+      .where(eq(customers.referralCode, data.referralCode))
+      .limit(1);
+    referredBy = referrer[0]?.id ?? null;
+  }
+
   const inserted = await db
     .insert(customers)
     .values({
       telegramUserId,
       username: tgUser?.username ?? null,
       isBot: tgUser?.is_bot ?? false,
+      referredBy,
       lastSeenAt: new Date(),
       ...tgFields,
       ...locationFields,

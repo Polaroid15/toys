@@ -3,16 +3,20 @@ import { REDIS_EVENTS_CHANNEL, RoundConfigSchema } from "@toys/shared";
 import type { Db } from "@toys/store";
 import {
   choices,
+  customers,
+  credit,
   debit,
+  featureFlags,
   games,
   getBalance,
   InsufficientFundsError,
   inTransaction,
+  ledgerEntries,
   roundMascots,
   rounds,
   userBalances,
 } from "@toys/store";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import Redis from "ioredis";
 import { env } from "./env.js";
 
@@ -170,6 +174,8 @@ export async function makeChoice(
       return inserted[0]?.id as number;
     });
 
+    await maybeReferralBonus(db, customerId);
+
     const bal = await getBalance(db, customerId);
     await publishBalanceEvent(customerId, Number(bal));
     return { ok: true, value: { choiceId, balance: Number(bal), duplicate: false } };
@@ -187,6 +193,44 @@ export async function makeChoice(
     }
     throw err;
   }
+}
+
+/** Награда пригласившему за первый выбор приглашённого (один раз, флаг referral). */
+async function maybeReferralBonus(db: Db, customerId: string): Promise<void> {
+  const customerRow = (
+    await db.select({ referredBy: customers.referredBy }).from(customers).where(eq(customers.id, customerId)).limit(1)
+  )[0];
+  if (!customerRow?.referredBy) {
+    return;
+  }
+  const flag = (
+    await db.select().from(featureFlags).where(eq(featureFlags.code, "referral")).limit(1)
+  )[0];
+  if (!flag?.isEnabled) {
+    return;
+  }
+  const bonus = (flag.payload as { bonus?: number } | undefined)?.bonus ?? 200;
+  const alreadyRewarded = await db
+    .select({ id: ledgerEntries.id })
+    .from(ledgerEntries)
+    .where(
+      and(
+        eq(ledgerEntries.sourceType, "referral_bonus"),
+        eq(ledgerEntries.customerId, customerRow.referredBy),
+        sql`(${ledgerEntries.sourceId} ->> 'referred') = ${customerId}`,
+      ),
+    )
+    .limit(1);
+  if (alreadyRewarded.length > 0) {
+    return;
+  }
+  await inTransaction(db, async (tx) => {
+    await credit(tx, customerRow.referredBy as string, bonus, "Bonus", {
+      sourceType: "referral_bonus",
+      sourceId: { referred: customerId },
+    });
+  });
+  await publishBalanceEvent(customerRow.referredBy, Number(await getBalance(db, customerRow.referredBy)));
 }
 
 /** Баланс по customerId (для сокет-уровня). */
