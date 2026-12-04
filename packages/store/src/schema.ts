@@ -250,6 +250,22 @@ export const customerGiftClaims = pgTable(
   (t) => [uniqueIndex("customer_gift_claim_uidx").on(t.customerId, t.eventCode, t.claimedDay)],
 );
 
+/** Ежедневные награды: лестница входов (уникально: игрок × день). */
+export const customerDailyRewards = pgTable(
+  "customer_daily_reward",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    claimedDay: text("claimed_day").notNull(),
+    streak: integer("streak").notNull(),
+    amount: bigint("amount", { mode: "bigint" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("customer_daily_reward_uidx").on(t.customerId, t.claimedDay)],
+);
+
 /** Настройки ботов-наполнителей per вариант (docs/04, 3.3). */
 export const botSettings = pgTable("bot_settings", {
   gameId: text("game_id")

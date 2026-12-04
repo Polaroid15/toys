@@ -1,12 +1,16 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { Users } from "lucide-svelte";
-  import { fetchGames } from "../api.js";
+  import { fetchGames, fetchDailyRewards, claimDailyReward } from "../api.js";
   import { navigate } from "../router.js";
+  import { hapticLight } from "../telegram.js";
   import type { GameDto } from "@toys/shared";
+  import type { DailyRewardsStatus } from "../api.js";
 
   let games: GameDto[] | null = $state(null);
   let error = $state("");
+  let daily = $state<DailyRewardsStatus | null>(null);
+  let claiming = $state(false);
 
   onMount(async () => {
     try {
@@ -14,10 +18,50 @@
     } catch (err) {
       error = err instanceof Error ? err.message : "failed";
     }
+    try {
+      const d = await fetchDailyRewards();
+      daily = d.active ? d : null;
+    } catch {
+      daily = null;
+    }
   });
+
+  async function claim() {
+    if (claiming || daily?.claimedToday) return;
+    claiming = true;
+    try {
+      await claimDailyReward();
+      hapticLight();
+      const d = await fetchDailyRewards();
+      daily = d.active ? d : null;
+    } catch {
+      daily = null;
+    } finally {
+      claiming = false;
+    }
+  }
 </script>
 
 <h1 class="mb-4 text-xl font-semibold">Игра</h1>
+
+{#if daily}
+  <div class="mb-4 flex items-center justify-between rounded-2xl border border-brand/40 bg-brand/10 p-3">
+    <div>
+      <div class="text-sm font-semibold text-brand">Награда за вход · день {(daily.streak ?? 0) + 1}</div>
+      <div class="text-xs text-text-dim">
+        {daily.claimedToday ? `Завтра: +${daily.nextAmount} звёзд` : `Сегодня: +${daily.nextAmount} звёзд`}
+      </div>
+    </div>
+    <button
+      type="button"
+      class="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-bg active:bg-brand-strong {daily.claimedToday ? 'opacity-40' : ''}"
+      disabled={daily.claimedToday || claiming}
+      onclick={claim}
+    >
+      {claiming ? "…" : daily.claimedToday ? "Забрано" : `+${daily.nextAmount}`}
+    </button>
+  </div>
+{/if}
 
 {#if error}
   <p class="text-sm text-red-400">{error}</p>

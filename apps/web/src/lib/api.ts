@@ -144,6 +144,22 @@ export async function updateUsername(username: string): Promise<void> {
   await call("/me", { method: "PATCH", body: JSON.stringify({ username }) });
 }
 
+export type DailyRewardsStatus = {
+  active: boolean;
+  claimedToday?: boolean;
+  streak?: number;
+  nextAmount?: number;
+  ladder?: number[];
+};
+
+export async function fetchDailyRewards(): Promise<DailyRewardsStatus> {
+  return call<DailyRewardsStatus>("/daily-rewards");
+}
+
+export async function claimDailyReward(): Promise<{ amount: number; streak: number; balance: number }> {
+  return call("/daily-rewards/claim", { method: "POST" });
+}
+
 export async function fetchTheme(): Promise<ThemeResponse> {
   return call<ThemeResponse>("/theme");
 }

@@ -10,6 +10,7 @@ import { startOtel } from "./otel.js";
 import { registerAdminRoutes } from "./routes/admin.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerGameRoutes } from "./routes/games.js";
+import { registerDailyRoutes } from "./routes/daily.js";
 import { registerLeaderboardRoutes } from "./routes/leaderboard.js";
 import { registerMeRoutes } from "./routes/me.js";
 import { registerSeasonalRoutes } from "./routes/seasonal.js";
@@ -57,6 +58,7 @@ registerGameRoutes(app, db);
 registerLeaderboardRoutes(app, db);
 registerAdminRoutes(app, db, temporal);
 registerSeasonalRoutes(app, db);
+registerDailyRoutes(app, db);
 
 app.get("/theme", async (): Promise<ThemeResponse> => {
   const resolved = await resolveTheme(db);
