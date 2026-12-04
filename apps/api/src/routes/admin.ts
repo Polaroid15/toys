@@ -4,6 +4,7 @@ import { DEFAULT_ROUND_CONFIG, RoundConfigObject } from "@toys/shared";
 import type { Db } from "@toys/store";
 import {
   auditLog,
+  botSettings,
   credit,
   debit,
   featureFlags,
@@ -188,6 +189,72 @@ export function registerAdminRoutes(
       .parse((req.query as { limit?: string }).limit);
     const rows = await db.select().from(auditLog).orderBy(desc(auditLog.id)).limit(limit);
     return { entries: rows };
+  });
+
+  // ---------- Боты-наполнители ----------
+
+  const BotsBody = z.object({
+    enabled: z.boolean(),
+    botsCount: z.number().int().min(0).max(50),
+    amountMin: z.number().int().min(1),
+    amountMax: z.number().int().min(1),
+  });
+
+  app.get("/admin/games/:slug/bots", { preHandler: requireAdmin }, async (req, reply) => {
+    const { slug } = req.params as { slug: string };
+    const gameId = await gameIdBySlug(db, slug);
+    if (!gameId) {
+      return reply.code(404).send({ code: "not_found", message: "game not found" });
+    }
+    const rows = await db.select().from(botSettings).where(eq(botSettings.gameId, gameId)).limit(1);
+    const row = rows[0];
+    return {
+      bots: {
+        gameId,
+        enabled: row?.enabled ?? false,
+        botsCount: row?.botsCount ?? 4,
+        amountMin: Number(row?.amountMin ?? 10),
+        amountMax: Number(row?.amountMax ?? 100),
+      },
+    };
+  });
+
+  app.put("/admin/games/:slug/bots", { preHandler: requireAdmin }, async (req, reply) => {
+    const { slug } = req.params as { slug: string };
+    const body = BotsBody.parse(req.body);
+    const gameId = await gameIdBySlug(db, slug);
+    if (!gameId) {
+      return reply.code(404).send({ code: "not_found", message: "game not found" });
+    }
+    const upserted = await db
+      .insert(botSettings)
+      .values({
+        gameId,
+        enabled: body.enabled,
+        botsCount: body.botsCount,
+        amountMin: BigInt(body.amountMin),
+        amountMax: BigInt(body.amountMax),
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: botSettings.gameId,
+        set: {
+          enabled: body.enabled,
+          botsCount: body.botsCount,
+          amountMin: BigInt(body.amountMin),
+          amountMax: BigInt(body.amountMax),
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    await audit(db, req, "bots.upsert", { slug, ...body });
+    return {
+      gameId,
+      enabled: upserted[0]?.enabled ?? body.enabled,
+      botsCount: upserted[0]?.botsCount ?? body.botsCount,
+      amountMin: Number(upserted[0]?.amountMin ?? body.amountMin),
+      amountMax: Number(upserted[0]?.amountMax ?? body.amountMax),
+    };
   });
 }
 

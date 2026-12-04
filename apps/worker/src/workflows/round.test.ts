@@ -26,6 +26,9 @@ describe("roundWorkflow (time-skipping)", () => {
 
     const activities = {
       greet: async () => "unused",
+      botWave: async (roundId: number, waveIndex: number) => {
+        calls.push(`wave:${roundId}:${waveIndex}`);
+      },
       roundInit: async (gameId: string) => {
         calls.push(`init:${gameId}`);
         return {
@@ -70,6 +73,16 @@ describe("roundWorkflow (time-skipping)", () => {
     );
 
     expect(result.winnerMascotId).toBe(2);
-    expect(calls).toEqual(["init:fruits", "iter:42:0", "iter:42:1", "iter:42:2", "finalize:42"]);
+    expect(calls).toEqual([
+      "init:fruits",
+      "wave:42:1",
+      "wave:42:2",
+      "wave:42:3",
+      "wave:42:4",
+      "iter:42:0",
+      "iter:42:1",
+      "iter:42:2",
+      "finalize:42",
+    ]);
   });
 });

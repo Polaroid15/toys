@@ -4,6 +4,7 @@ import { createDb, games } from "@toys/store";
 import { eq } from "drizzle-orm";
 import {
   activateEvent,
+  botWave,
   deactivateEvent,
   forceFinishRound,
   greet,
@@ -30,6 +31,7 @@ async function run(): Promise<void> {
       roundInit,
       roundIteration,
       roundFinalize,
+      botWave,
       forceFinishRound,
       seasonalDelays,
       activateEvent,

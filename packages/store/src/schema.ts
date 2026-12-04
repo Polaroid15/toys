@@ -250,6 +250,18 @@ export const customerGiftClaims = pgTable(
   (t) => [uniqueIndex("customer_gift_claim_uidx").on(t.customerId, t.eventCode, t.claimedDay)],
 );
 
+/** Настройки ботов-наполнителей per вариант (docs/04, 3.3). */
+export const botSettings = pgTable("bot_settings", {
+  gameId: text("game_id")
+    .primaryKey()
+    .references(() => games.id),
+  enabled: boolean("enabled").notNull().default(false),
+  botsCount: integer("bots_count").notNull().default(4),
+  amountMin: bigint("amount_min", { mode: "bigint" }).notNull().default(10n),
+  amountMax: bigint("amount_max", { mode: "bigint" }).notNull().default(100n),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** Журнал действий админки (кто, что, когда). */
 export const auditLog = pgTable(
   "audit_log",

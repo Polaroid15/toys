@@ -14,10 +14,12 @@ import {
   RoundConfigSchema,
 } from "@toys/shared";
 import {
+  botSettings,
   buildRoundDto,
   choices,
   createDb,
   credit,
+  customers,
   type Db,
   games,
   getBalance,
@@ -29,7 +31,7 @@ import {
   seasonalEvents,
   forceFinishRound as storeForceFinish,
 } from "@toys/store";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, like } from "drizzle-orm";
 import Redis from "ioredis";
 
 export interface RoundActivitiesDeps {
@@ -192,8 +194,10 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
         customerId: choices.customerId,
         mascotId: choices.mascotId,
         amount: choices.amount,
+        isBot: customers.isBot,
       })
       .from(choices)
+      .innerJoin(customers, eq(customers.id, choices.customerId))
       .where(eq(choices.roundId, roundId));
     const choiceInputs = choiceRows.map((c) => ({
       choiceId: c.id,
@@ -201,6 +205,7 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
       mascotId: Number(c.mascotId),
       amount: Number(c.amount),
     }));
+    const botOwners = new Set(choiceRows.filter((c) => c.isBot).map((c) => c.id));
 
     const { awards, fund } = computeAwards(choiceInputs, winnerMascotId ?? -1, config.rtpBps);
 
@@ -217,14 +222,18 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
           .set({ awardAmount: BigInt(a.award), isWin: a.isWin })
           .where(eq(choices.id, a.choiceId));
 
-        if (a.award > 0) {
+        if (a.award > 0 && !botOwners.has(a.choiceId)) {
+          // Боты не получают призов: award записан для статистики, кошелёк не трогаем.
           await credit(tx, a.customerId, a.award, a.isRefund ? "Refund" : "Award", {
             sourceType: "round",
             sourceId: { roundId, choiceId: a.choiceId },
           });
         }
 
-        // Очки: участие (был выбор) — отдельной записью, победа — отдельно.
+        // Очки: участие — отдельной записью, угаданный исход — отдельно. Ботам очков нет.
+        if (botOwners.has(a.choiceId)) {
+          continue;
+        }
         const award = a.isRefund ? 0 : a.award;
         const participationPts = pointsForRound(config.pointsRule, {
           hadChoice: true,
@@ -318,10 +327,138 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
     return { refunded: res.refunded };
   }
 
+  /**
+   * Волна ботов (docs/04, 3.3): добирает выборы ботов до целевого числа
+   * `ceil(botsCount * waveIndex / wavesTotal)`. Боты — customers с
+   * is_bot=true и синтетическим telegramUserId < 0. Выбор входит в фонд,
+   * кошелёк бота не трогается. Выключено настройкой — волна пропускается.
+   */
+  async function botWave(
+    roundId: number,
+    waveIndex: number,
+    wavesTotal: number,
+  ): Promise<{ placed: number }> {
+    const roundRows = await db.select().from(rounds).where(eq(rounds.id, roundId)).limit(1);
+    const round = roundRows[0];
+    if (!round || round.state !== "choosing") {
+      return { placed: 0 };
+    }
+    const settings = (
+      await db.select().from(botSettings).where(eq(botSettings.gameId, round.gameId)).limit(1)
+    )[0];
+    if (!settings?.enabled || settings.botsCount <= 0) {
+      return { placed: 0 };
+    }
+
+    const rmRows = await db
+      .select({
+        rmId: roundMascots.id,
+        mascotId: roundMascots.mascotId,
+        totalChoice: roundMascots.totalChoice,
+        usersCount: roundMascots.usersCount,
+      })
+      .from(roundMascots)
+      .where(eq(roundMascots.roundId, roundId));
+    if (rmRows.length === 0) {
+      return { placed: 0 };
+    }
+
+    const gameBots = await ensureBots(round.gameId, settings.botsCount);
+    const alreadyChosen = new Set(
+      (
+        await db
+          .select({ customerId: choices.customerId })
+          .from(choices)
+          .innerJoin(customers, eq(customers.id, choices.customerId))
+          .where(and(eq(choices.roundId, roundId), eq(customers.isBot, true)))
+      ).map((r) => r.customerId),
+    );
+
+    const target = Math.ceil((settings.botsCount * waveIndex) / wavesTotal);
+    const pending = gameBots.filter((b) => !alreadyChosen.has(b.id));
+    const toPlace = Math.max(0, target - alreadyChosen.size);
+    const batch = pending.slice(0, toPlace);
+
+    let placed = 0;
+    for (const bot of batch) {
+      const rm = rmRows[Math.floor(Math.random() * rmRows.length)];
+      if (!rm) {
+        continue;
+      }
+      const span = Number(settings.amountMax - settings.amountMin) + 1;
+      const amount = settings.amountMin + BigInt(Math.floor(Math.random() * span));
+      const totals = new Map(
+        rmRows.map((r) => [r.rmId, { total: r.totalChoice, users: r.usersCount }]),
+      );
+      const cur = totals.get(rm.rmId) ?? { total: 0n, users: 0 };
+      await inTransaction(db, async (tx) => {
+        await tx.insert(choices).values({
+          customerId: bot.id,
+          gameId: round.gameId,
+          roundId,
+          mascotId: rm.mascotId,
+          amount,
+          idempotencyKey: crypto.randomUUID(),
+        });
+        await tx
+          .update(roundMascots)
+          .set({ totalChoice: cur.total + amount, usersCount: cur.users + 1 })
+          .where(eq(roundMascots.id, rm.rmId));
+      });
+      placed++;
+    }
+    if (placed > 0) {
+      const dto = await roundDto(roundId);
+      await publish({ type: "board", gameId: dto.gameId, round: dto });
+    }
+    return { placed };
+  }
+
+  /** Пул ботов варианта: username = `Bot·<slug>·<n>`, telegramUserId < 0. */
+  async function ensureBots(gameId: string, count: number): Promise<{ id: string }[]> {
+    const existing = await db
+      .select({ id: customers.id })
+      .from(customers)
+      .where(and(eq(customers.isBot, true), like(customers.username, `Bot\u00b7${gameId}\u00b7%`)))
+      .orderBy(asc(customers.id))
+      .limit(count);
+    const created: { id: string }[] = [...existing];
+    for (let i = existing.length + 1; i <= count; i++) {
+      const telegramUserId = -BigInt(hashCode(`bot:${gameId}:${i}`));
+      const inserted = await db
+        .insert(customers)
+        .values({ telegramUserId, username: `Bot\u00b7${gameId}\u00b7${i}`, isBot: true })
+        .onConflictDoNothing()
+        .returning({ id: customers.id });
+      if (inserted[0]) {
+        created.push(inserted[0]);
+      } else {
+        const again = await db
+          .select({ id: customers.id })
+          .from(customers)
+          .where(eq(customers.telegramUserId, telegramUserId))
+          .limit(1);
+        if (again[0]) {
+          created.push(again[0]);
+        }
+      }
+    }
+    return created;
+  }
+
+  function hashCode(s: string): number {
+    let h = 0;
+    for (let i = 0; i < s.length; i++) {
+      h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
+    }
+    return Math.abs(h) + 1;
+  }
+
   return {
     roundInit,
     roundIteration,
     roundFinalize,
+    botWave,
     seasonalDelays,
     activateEvent,
     deactivateEvent,

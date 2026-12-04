@@ -25,6 +25,15 @@
   let selectedSlug = $state("");
   let audit: AuditEntry[] = $state([]);
 
+  type BotSettings = {
+    gameId: string;
+    enabled: boolean;
+    botsCount: number;
+    amountMin: number;
+    amountMax: number;
+  };
+
+  let botSettings: BotSettings | null = $state(null);
   let newGameSlug = $state("");
   let newGameTitle = $state("");
   let newMascotTitle = $state("");
@@ -92,6 +101,7 @@
     }
     if (selectedSlug) {
       await loadMascots();
+      botSettings = await api<{ bots: BotSettings }>(`/admin/games/${selectedSlug}/bots`).then((r) => r.bots);
     }
     audit = (await api<{ entries: AuditEntry[] }>("/admin/audit?limit=30")).entries;
     events = (await api<{ events: SeasonalEvent[] }>("/admin/events")).events;
@@ -145,6 +155,20 @@
   async function toggleMascot(m: Mascot) {
     await api(`/admin/mascots/${m.id}`, { method: "PATCH", body: JSON.stringify({ isAvailable: !m.isAvailable }) });
     await loadMascots();
+  }
+
+  async function saveBots() {
+    if (!selectedSlug || !botSettings) return;
+    await api(`/admin/games/${selectedSlug}/bots`, {
+      method: "PUT",
+      body: JSON.stringify({
+        enabled: botSettings.enabled,
+        botsCount: botSettings.botsCount,
+        amountMin: botSettings.amountMin,
+        amountMax: botSettings.amountMax,
+      }),
+    });
+    await loadAll();
   }
 
   async function adjustBalance() {
@@ -305,6 +329,42 @@
             + Маскот
           </button>
         </div>
+      </section>
+
+      <section>
+        <h2 class="mb-3 text-lg font-medium">Боты-наполнители «{selectedSlug || "—"}»</h2>
+        {#if botSettings}
+          <div class="mb-3 flex flex-wrap items-center gap-3 text-sm">
+            <button
+              type="button"
+              class="rounded-full px-3 py-1 text-xs {botSettings.enabled ? 'bg-brand/15 text-brand' : 'bg-surface-raised text-text-dim'}"
+              onclick={() => (botSettings = { ...botSettings!, enabled: !botSettings!.enabled })}
+            >
+              {botSettings.enabled ? "включены" : "выключены"}
+            </button>
+            <label class="flex items-center gap-1">
+              <span class="text-text-dim">кол-во</span>
+              <input type="number" class="w-16 rounded-xl border border-surface bg-transparent p-1.5 outline-none" bind:value={botSettings.botsCount} min="0" max="50" />
+            </label>
+            <label class="flex items-center gap-1">
+              <span class="text-text-dim">от</span>
+              <input type="number" class="w-16 rounded-xl border border-surface bg-transparent p-1.5 outline-none" bind:value={botSettings.amountMin} min="1" />
+            </label>
+            <label class="flex items-center gap-1">
+              <span class="text-text-dim">до</span>
+              <input type="number" class="w-16 rounded-xl border border-surface bg-transparent p-1.5 outline-none" bind:value={botSettings.amountMax} min="1" />
+            </label>
+            <button type="button" class="rounded-xl bg-brand px-4 py-1.5 text-xs font-semibold text-bg" onclick={saveBots}>
+              Сохранить
+            </button>
+          </div>
+          <p class="text-xs text-text-dim">
+            Боты поддерживают маскотов в окне выбора (4 волны), входят в призовой фонд,
+            но призов не получают. Идеально для оживления раундов на старте.
+          </p>
+        {:else}
+          <p class="text-xs text-text-dim">Выбери вариант выше.</p>
+        {/if}
       </section>
 
       <section>

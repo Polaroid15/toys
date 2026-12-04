@@ -15,7 +15,12 @@ export async function roundWorkflow(
 ): Promise<{ winnerMascotId: number | null; pauseMs: number }> {
   const snapshot = await act.roundInit(gameId);
 
-  await sleep(snapshot.choiceWindowMs);
+  // Окно выбора разбито на волны ботов (docs/04, 3.3) — раунды выглядят живыми
+  const BOT_WAVES = 4;
+  for (let wave = 1; wave <= BOT_WAVES; wave++) {
+    await sleep(snapshot.choiceWindowMs / BOT_WAVES);
+    await act.botWave(snapshot.roundId, wave, BOT_WAVES);
+  }
 
   for (let i = 0; i < snapshot.config.iterationsCount; i++) {
     await sleep(snapshot.config.iterationMs);

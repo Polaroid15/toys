@@ -1,13 +1,14 @@
 import { and, eq, isNull } from "drizzle-orm";
 import type { Db } from "./client.js";
-import { choices, rounds } from "./schema.js";
+import { choices, customers, rounds } from "./schema.js";
 import { credit, inTransaction } from "./wallet.js";
 
 export type ForceFinishResult = { refunded: number; wasFinished: boolean };
 
 /**
- * Админский force-finish (docs/03, ранбук): откат незавершённых ставок
+ * Админский force-finish (docs/03, ранбук): возврат незавершённых выборов
  * и закрытие раунда. Вызывается после отмены воркфлоу.
+ * Боты (is_bot) — только пометка выбора, без движения кошелька.
  */
 export async function forceFinishRound(db: Db, roundId: number): Promise<ForceFinishResult> {
   const roundRows = await db.select().from(rounds).where(eq(rounds.id, roundId)).limit(1);
@@ -16,28 +17,33 @@ export async function forceFinishRound(db: Db, roundId: number): Promise<ForceFi
     return { refunded: 0, wasFinished: true };
   }
 
-  const betRows = await db
+  const choiceRows = await db
     .select({
       id: choices.id,
       customerId: choices.customerId,
       amount: choices.amount,
       isWin: choices.isWin,
+      isBot: customers.isBot,
     })
     .from(choices)
+    .innerJoin(customers, eq(customers.id, choices.customerId))
     .where(and(eq(choices.roundId, roundId), isNull(choices.isWin)));
 
   const affected = new Set<string>();
   await inTransaction(db, async (tx) => {
-    for (const b of betRows) {
+    for (const c of choiceRows) {
       await tx
         .update(choices)
-        .set({ awardAmount: b.amount, isWin: false })
-        .where(eq(choices.id, b.id));
-      await credit(tx, b.customerId, Number(b.amount), "Refund", {
+        .set({ awardAmount: c.amount, isWin: false })
+        .where(eq(choices.id, c.id));
+      if (c.isBot) {
+        continue; // боты без возврата: выбор помечен, кошелёк не трогается
+      }
+      await credit(tx, c.customerId, Number(c.amount), "Refund", {
         sourceType: "force_finish",
-        sourceId: { roundId, betId: b.id },
+        sourceId: { roundId, choiceId: c.id },
       });
-      affected.add(b.customerId);
+      affected.add(c.customerId);
     }
     await tx
       .update(rounds)

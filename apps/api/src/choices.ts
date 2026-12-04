@@ -24,7 +24,7 @@ export type MakeChoiceInput = {
 };
 
 export type MakeChoiceResult =
-  | { ok: true; value: { betId: number; balance: number; duplicate: boolean } }
+  | { ok: true; value: { choiceId: number; balance: number; duplicate: boolean } }
   | { ok: false; status: number; code: string; message: string };
 
 /** Бизнес-отказ выбора: транзакция откатывается броском. */
@@ -86,12 +86,12 @@ export async function makeChoice(
     const balance = await getBalance(db, customerId);
     return {
       ok: true,
-      value: { betId: existing[0].id, balance: Number(balance), duplicate: true },
+      value: { choiceId: existing[0].id, balance: Number(balance), duplicate: true },
     };
   }
 
   try {
-    const betId = await inTransaction(db, async (tx) => {
+    const choiceId = await inTransaction(db, async (tx) => {
       const roundRows = await tx
         .select()
         .from(rounds)
@@ -131,7 +131,7 @@ export async function makeChoice(
       }
 
       await debit(tx, customerId, input.amount, "Choice", {
-        sourceType: "bet",
+        sourceType: "choice",
         sourceId: { roundId: round.id, mascotId: input.mascotId, key: input.idempotencyKey },
       });
 
@@ -172,7 +172,7 @@ export async function makeChoice(
 
     const bal = await getBalance(db, customerId);
     await publishBalanceEvent(customerId, Number(bal));
-    return { ok: true, value: { betId, balance: Number(bal), duplicate: false } };
+    return { ok: true, value: { choiceId, balance: Number(bal), duplicate: false } };
   } catch (err) {
     if (err instanceof ChoiceRejected) {
       return { ok: false, status: err.status, code: err.code, message: err.message };

@@ -22,6 +22,7 @@ export function registerLeaderboardRoutes(app: FastifyInstance, db: Db): void {
         })
         .from(pointsEntries)
         .innerJoin(customers, eq(customers.id, pointsEntries.customerId))
+        .where(eq(customers.isBot, false)) // боты не попадают в таблицу
         .groupBy(pointsEntries.customerId, customers.username)
         .orderBy(desc(sql`sum(${pointsEntries.points})`))
         .limit(100);
