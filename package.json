@@ -1,0 +1,33 @@
+{
+  "name": "toys",
+  "private": true,
+  "packageManager": "pnpm@10.12.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "test": "pnpm -r test",
+    "build": "pnpm -r build",
+    "dev:api": "pnpm --filter @toys/api dev",
+    "dev:worker": "pnpm --filter @toys/worker dev",
+    "dev:web": "pnpm --filter @toys/web dev",
+    "dev:admin": "pnpm --filter @toys/admin dev"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.0.0",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0",
+    "vitest": "^4.0.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "@swc/core",
+      "protobufjs",
+      "workerd"
+    ]
+  }
+}

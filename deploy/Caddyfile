@@ -1,0 +1,4 @@
+# Этап 0: заготовка. Полная маршрутизация (web/admin/api) — Этап 2+.
+:80 {
+	respond "toys deploy: caddy placeholder" 200
+}

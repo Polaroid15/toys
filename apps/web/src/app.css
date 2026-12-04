@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+@theme {
+  /* Pantone 14-4812 Aqua Splash (2027), sRGB-приближение — см. docs/05-frontend.md */
+  --color-brand: #4fb8c4;
+  --color-brand-strong: #2f97a4;
+  --color-brand-soft: #a7dde2;
+  --color-bg: #0d1b1e;
+  --color-surface: #13262a;
+  --color-surface-raised: #1a3338;
+  --color-text: #e8f4f5;
+  --color-text-dim: #8fa9ad;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}

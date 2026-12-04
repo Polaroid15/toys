@@ -1,0 +1,133 @@
+# Профили:
+#   dev  — инфраструктура + api + worker (локальная разработка, ~2.5 GB)
+#   full — dev + наблюдаемость (grafana/loki) + caddy (Этап 4 включит настройки)
+# Запуск: docker compose --profile dev up --build
+
+name: toys
+
+x-api-env: &api-env
+  DATABASE_URL: postgres://toys:toys@postgres:5432/toys
+  REDIS_URL: redis://redis:6379
+  TEMPORAL_ADDRESS: temporal:7233
+  NODE_ENV: production
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    profiles: ["dev", "full"]
+    environment:
+      POSTGRES_USER: toys
+      POSTGRES_PASSWORD: toys
+      POSTGRES_DB: toys
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U toys"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    profiles: ["dev", "full"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  temporal:
+    image: temporalio/auto-setup:1.28.0
+    profiles: ["dev", "full"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: toys
+      PSQL_PASSWORD: toys
+      POSTGRES_SEEDS: postgres
+      TEMPORAL_ADDRESS: temporal:7233
+    ports:
+      - "7233:7233"
+
+  temporal-ui:
+    image: temporalio/ui:2.32.0
+    profiles: ["dev", "full"]
+    depends_on:
+      - temporal
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+    ports:
+      - "8233:8080"
+
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        APP: api
+    profiles: ["dev", "full"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      temporal:
+        condition: service_started
+    environment:
+      <<: *api-env
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    command: ["tsx", "apps/api/src/server.ts"]
+
+  worker:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        APP: worker
+    profiles: ["dev", "full"]
+    depends_on:
+      temporal:
+        condition: service_started
+    environment:
+      <<: *api-env
+      TEMPORAL_ADDRESS: temporal:7233
+    command: ["tsx", "apps/worker/src/worker.ts"]
+
+  caddy:
+    image: caddy:2.10-alpine
+    profiles: ["full"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    profiles: ["full"]
+    ports:
+      - "3001:3000"
+    volumes:
+      - grafanadata:/var/lib/grafana
+
+  loki:
+    image: grafana/loki:3.5.0
+    profiles: ["full"]
+    ports:
+      - "3100:3100"
+
+volumes:
+  pgdata:
+  caddydata:
+  grafanadata:
