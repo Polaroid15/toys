@@ -55,7 +55,7 @@ export function registerAuthRoutes(app: FastifyInstance, db: Db): void {
         telegramUserId: BigInt(user.id),
         tgUser: user,
         authDate,
-        location: parsed.data.location,
+        location: parsed.data.location ?? null,
         referralCode: referralCode ?? null,
       });
       await giveSignupGiftOnce(db, customer.id);
