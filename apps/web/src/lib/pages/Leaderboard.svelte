@@ -81,7 +81,10 @@
         class="flex items-center gap-3 rounded-xl border border-surface-raised bg-surface px-3 py-2.5
           {entry.customerId === board.me.customerId ? '!border-brand/50' : ''}"
       >
-        <span class="w-7 text-center text-sm font-semibold {entry.rank <= 3 ? 'text-brand' : 'text-text-dim'}">
+        <span
+          class="flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold
+            {entry.rank === 1 ? 'bg-sunny text-text' : entry.rank === 2 ? 'bg-brand-soft text-brand-strong' : entry.rank === 3 ? 'bg-accent/20 text-accent-strong' : 'bg-surface-raised text-text-dim'}"
+        >
           {entry.rank <= 3 ? MEDALS[entry.rank] : entry.rank}
         </span>
         <span class="flex-1 truncate text-sm">{entry.username ?? "Игрок"}</span>

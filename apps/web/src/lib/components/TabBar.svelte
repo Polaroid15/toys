@@ -28,7 +28,7 @@
 </script>
 
 <nav
-  class="fixed inset-x-0 bottom-0 border-t border-surface-raised bg-surface/90 backdrop-blur"
+  class="fixed inset-x-0 bottom-0 border-t border-surface-raised bg-surface shadow-[0_-6px_24px_rgba(31,116,128,0.08)]"
   style="padding-bottom: env(safe-area-inset-bottom)"
   aria-label="Основная навигация"
 >

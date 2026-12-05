@@ -76,21 +76,23 @@
     {#each games as game (game.id)}
       <button
         type="button"
-        class="overflow-hidden rounded-2xl border border-surface-raised bg-surface text-left transition-colors active:bg-surface-raised"
+        class="overflow-hidden rounded-3xl border border-surface-raised bg-surface text-left shadow-card transition-transform active:scale-[0.98]"
         onclick={() => navigate(`/game/${game.slug}`)}
       >
-        <div class="flex items-center gap-4 p-4">
+        <div class="h-16 w-full bg-brand-soft/60" style="background: linear-gradient(90deg, rgba(47,168,181,0.25), rgba(255,194,75,0.2))">
           {#if game.previewImage}
-            <img src={game.previewImage} alt="" class="h-14 w-14 rounded-xl object-cover" />
+            <img src={game.previewImage} alt="" class="h-16 w-full object-cover" />
           {/if}
+        </div>
+        <div class="flex items-center gap-3 p-4">
           <div class="flex-1">
-            <div class="font-medium">{game.title}</div>
+            <div class="text-base font-bold">{game.title}</div>
             <div class="mt-0.5 flex items-center gap-1 text-xs text-text-dim">
               <Users size={12} strokeWidth={1.5} />
               {game.ccu} играют сейчас
             </div>
           </div>
-          <span class="text-xs text-brand">играть →</span>
+          <span class="rounded-full bg-brand/15 px-3 py-1 text-xs font-semibold text-brand">играть</span>
         </div>
       </button>
     {/each}

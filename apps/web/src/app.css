@@ -1,20 +1,31 @@
 @import "tailwindcss";
 
 @theme {
-  /* Pantone 14-4812 Aqua Splash (2027), sRGB-приближение — см. docs/05-frontend.md */
-  --color-brand: #4fb8c4;
-  --color-brand-strong: #2f97a4;
-  --color-brand-soft: #a7dde2;
-  --color-bg: #0d1b1e;
-  --color-surface: #13262a;
-  --color-surface-raised: #1a3338;
-  --color-text: #e8f4f5;
-  --color-text-dim: #8fa9ad;
+  /* Pantone 2027 Aqua Splash 14-4812 (бренд) + живые игровые акценты */
+  --color-brand: #2fa8b5;
+  --color-brand-strong: #1e8d9a;
+  --color-brand-soft: #d9f3f5;
+  --color-accent: #ff8a5c;      /* коралл — CTA и энергия */
+  --color-accent-strong: #f56d3d;
+  --color-sunny: #ffc24b;       /* призы и награды */
+  --color-violet: #b8a7e2;
+  --color-leaf: #7ac796;
+  --color-rose: #f2a0b5;
+
+  --color-bg: #eef9fa;
+  --color-surface: #ffffff;
+  --color-surface-raised: #e3f2f4;
+  --color-text: #17323a;
+  --color-text-dim: #7a99a1;
+  --color-win: #3bb273;
+
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --shadow-card: 0 10px 30px rgba(31, 116, 128, 0.10), 0 2px 8px rgba(31, 116, 128, 0.06);
+  --shadow-cta: 0 8px 20px rgba(47, 168, 181, 0.35);
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 html,
@@ -24,9 +35,41 @@ body {
 }
 
 body {
-  background: var(--color-bg);
+  background:
+    radial-gradient(1200px 500px at 80% -10%, rgba(79, 184, 196, 0.16), transparent 60%),
+    radial-gradient(900px 420px at -10% 20%, rgba(255, 194, 75, 0.12), transparent 60%),
+    linear-gradient(180deg, #f4fcfd 0%, #e9f6f8 100%);
   color: var(--color-text);
   font-family: var(--font-sans);
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* живые прогресс-бары и таймер */
+@keyframes pulse-bar {
+  0%, 100% { filter: saturate(1); }
+  50% { filter: saturate(1.35) brightness(1.08); }
+}
+.bar-live { animation: pulse-bar 1.2s ease-in-out infinite; }
+
+@keyframes pop-in {
+  0% { transform: scale(0.6); opacity: 0; }
+  70% { transform: scale(1.08); }
+  100% { transform: scale(1); opacity: 1; }
+}
+.pop-in { animation: pop-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+
+/* конфетти при победе */
+@keyframes confetti-fall {
+  0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(90vh) rotate(540deg); opacity: 0.9; }
+}
+.confetti-piece {
+  position: fixed;
+  top: 0;
+  width: 9px;
+  height: 14px;
+  border-radius: 3px;
+  animation: confetti-fall 2.6s ease-in forwards;
+  z-index: 60;
 }

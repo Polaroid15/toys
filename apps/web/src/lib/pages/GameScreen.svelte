@@ -12,6 +12,7 @@
   const CHOICE_PRESETS = [10, 25, 50, 100, 250];
 
   let round = $state<RoundDto | null>(null);
+  let confetti = $state<{ left: string; color: string; delay: string }[]>([]);
   let balance = $state(0);
   let selectedMascotId: number | null = $state(null);
   let choiceAmount = $state(50);
@@ -31,6 +32,18 @@
     round && round.state === "running" ? Math.min(100, (round.currentIteration / round.iterationsCount) * 100) : 0,
   );
   const maxPoints = $derived(round ? Math.max(...round.mascots.map((m) => m.points), 1) : 1);
+
+  const MASCOT_COLORS = ["#2fa8b5", "#ff8a5c", "#ffc24b", "#b8a7e2", "#7ac796", "#f2a0b5", "#5cc8f7", "#f56d3d"];
+
+  function spawnConfetti() {
+    const colors = ["#2fa8b5", "#ff8a5c", "#ffc24b", "#b8a7e2", "#7ac796", "#f2a0b5"];
+    confetti = Array.from({ length: 28 }, (_, i) => ({
+      left: `${(i * 3.6 + Math.random() * 3).toFixed(1)}%`,
+      color: colors[i % colors.length] as string,
+      delay: `${(Math.random() * 0.6).toFixed(2)}s`,
+    }));
+    setTimeout(() => (confetti = []), 3200);
+  }
 
   onMount(() => {
     const timer = setInterval(() => (now = Date.now()), 250);
@@ -65,13 +78,20 @@
           lastWinBanner = { title: `Победил: ${winner.title}`, subtitle: "Новый раунд вот-вот начнётся" };
           setTimeout(() => (lastWinBanner = null), 4000);
         }
-        const myLost = event.round.mascots.some(
-          (m) => myChoicesThisRound.has(m.id) && m.isWin === false,
-        );
-        const myWon = event.round.mascots.some(
+        const myWin = event.round.mascots.find(
           (m) => myChoicesThisRound.has(m.id) && m.isWin === true,
         );
-        secondChanceRoundId = myLost && !myWon ? event.round.roundId : null;
+        if (myWin) {
+          spawnConfetti();
+          lastWinBanner = {
+            title: `Твой ${myWin.title} победил!`,
+            subtitle: "Приз начислен — новый раунд вот-вот начнётся",
+          };
+        }
+        const myLost = myWin
+          ? null
+          : event.round.mascots.find((m) => myChoicesThisRound.has(m.id));
+        secondChanceRoundId = myLost && !myWin ? event.round.roundId : null;
         myChoicesThisRound = new Set();
         selectedMascotId = null;
       } else if (event.type === "balance") {
@@ -189,6 +209,10 @@
   </div>
 {/if}
 
+{#each confetti as c (c.left + c.delay)}
+  <span class="confetti-piece" style="left: {c.left}; background: {c.color}; animation-delay: {c.delay}"></span>
+{/each}
+
 {#if lastWinBanner}
   <div class="mb-3 rounded-2xl border border-brand/30 bg-brand/10 p-3 text-center">
     <div class="text-sm font-semibold text-brand">{lastWinBanner.title}</div>
@@ -213,7 +237,10 @@
         {/if}
       </span>
       {#if round.state === "choosing"}
-        <span class="font-mono text-brand">{secondsLeft}s</span>
+        <span
+        class="flex h-11 w-11 items-center justify-center rounded-full text-base font-bold text-white shadow-cta
+          {secondsLeft <= 5 ? 'bg-accent-strong' : 'bg-brand'}"
+      >{secondsLeft}</span>
       {/if}
     </div>
     <div class="h-1.5 overflow-hidden rounded-full bg-surface-raised">
@@ -225,7 +252,7 @@
   </div>
 
   <div class="grid grid-cols-2 gap-3">
-    {#each round.mascots as mascot (mascot.id)}
+    {#each round.mascots as mascot, idx (mascot.id)}
       {@const isMine = myChoicesThisRound.has(mascot.id)}
       <button
         type="button"
@@ -242,8 +269,11 @@
         {/if}
         <img src={mascot.imageUrl} alt={mascot.title} class="mx-auto h-16 w-16 object-contain" />
         <div class="mt-2 text-center text-sm font-medium">{mascot.title}</div>
-        <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-raised">
-          <div class="h-full rounded-full bg-brand transition-all duration-500" style="width: {(mascot.points / maxPoints) * 100}%" />
+        <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-raised">
+          <div
+            class="bar-live h-full rounded-full transition-all duration-500"
+            style="width: {(mascot.points / maxPoints) * 100}%; background: {MASCOT_COLORS[idx % MASCOT_COLORS.length]}"
+          />
         </div>
         <div class="mt-2 flex items-center justify-between text-[11px] text-text-dim">
           <span>{mascot.points} очков</span>
