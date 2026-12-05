@@ -165,7 +165,11 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
     }
     await db
       .update(rounds)
-      .set({ currentIteration: iterationIndex + 1 })
+      .set({
+        currentIteration: iterationIndex + 1,
+        // окно выбора кончилось — гонка пошла (до этого флип был потерян: UI показывал «Выбор открыт 0»)
+        ...(iterationIndex === 0 ? { state: "running" as const } : {}),
+      })
       .where(eq(rounds.id, roundId));
 
     const dto = await roundDto(roundId);

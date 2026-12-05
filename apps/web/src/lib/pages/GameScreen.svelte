@@ -26,7 +26,8 @@
   let now = $state(Date.now());
 
   let socket: ReturnType<typeof connectGameSocket> | null = null;
-  let myChoicesThisRound = new Set<number>();
+  /** МаскотId → сумма поддержки игрока в этом раунде (для бейджа «твой/сумма»). $state-объект — бейдж обновляется сразу. */
+  let myChoiceAmounts = $state<Record<number, number>>({});
 
   const secondsLeft = $derived(round ? Math.max(0, Math.ceil((new Date(round.choiceEndTime).getTime() - now) / 1000)) : 0);
   const choosingOpen = $derived(round?.state === "choosing" && secondsLeft > 0);
@@ -115,7 +116,7 @@
           setTimeout(() => (lastWinBanner = null), 4000);
         }
         const myWin = event.round.mascots.find(
-          (m) => myChoicesThisRound.has(m.id) && m.isWin === true,
+          (m) => myChoiceAmounts[m.id] !== undefined && m.isWin === true,
         );
         if (myWin) {
           spawnConfetti();
@@ -126,9 +127,9 @@
         }
         const myLost = myWin
           ? null
-          : event.round.mascots.find((m) => myChoicesThisRound.has(m.id));
+          : event.round.mascots.find((m) => myChoiceAmounts[m.id] !== undefined);
         secondChanceRoundId = myLost && !myWin ? event.round.roundId : null;
-        myChoicesThisRound = new Set();
+        myChoiceAmounts = {};
         chooserMascotId = null; // раунд закрыт — модалка прогноза больше не нужна
       } else if (event.type === "balance") {
         balance = event.balance;
@@ -196,7 +197,7 @@
         idempotencyKey: crypto.randomUUID(),
       });
       balance = res.balance;
-      myChoicesThisRound.add(mascotId);
+      myChoiceAmounts[mascotId] = choiceAmount;
       chooserMascotId = null; // ставка размещена — модалка закрылась
     } catch (err) {
       if (err instanceof ApiError && err.code === "insufficient_funds") {
@@ -309,7 +310,7 @@
       {#each round.mascots as mascot, idx (mascot.id)}
         {@const fillPct = Math.max(8, (mascot.points / maxPoints) * 92)}
         {@const color = MASCOT_COLORS[idx % MASCOT_COLORS.length]}
-        {@const isMine = myChoicesThisRound.has(mascot.id)}
+        {@const isMine = myChoiceAmounts[mascot.id] !== undefined}
         {@const isLeader = mascot.points === maxPoints && mascot.points > 0}
         <div
           class="relative flex h-full flex-1 flex-col justify-end"
@@ -329,12 +330,21 @@
             class="absolute bottom-0 left-1/2 w-[78%] -translate-x-1/2 rounded-t-2xl transition-all duration-700 ease-out"
             style="height: {fillPct}%; background: linear-gradient(180deg, {color}66 0%, {color}2a 100%); border: 2px solid {color}88; border-bottom: none;"
           ></div>
-          <!-- аватар на вершине колонны: поднимается вместе с очками -->
+          <!-- аватар на вершине колонны: поднимается вместе с очками.
+               Если есть своя поддержка — бейдж «твой/сумма» (вертикальный) над аватаром,
+               весь стек выше, чтобы ничего не перекрывать. -->
           <div
             class="absolute bottom-0 left-1/2 w-full -translate-x-1/2 transition-all duration-700 ease-out"
             style="height: {fillPct}%"
           >
-            <div class="absolute -top-12 left-1/2 flex -translate-x-1/2 flex-col items-center">
+            <div class="absolute left-1/2 flex -translate-x-1/2 flex-col items-center {isMine ? '-top-[5.4rem]' : '-top-12'}">
+              {#if isMine}
+                <!-- жёсткие тёмные цвета (не тема): трек всегда светлый, бейдж должен быть читаем -->
+                <span class="mb-0.5 flex flex-col items-center rounded-xl border-2 border-[#17323a] bg-white px-1.5 py-0.5 text-[9px] font-bold leading-tight text-[#17323a] shadow-sm">
+                  <span>твой</span>
+                  <span>{myChoiceAmounts[mascot.id]}</span>
+                </span>
+              {/if}
               <div
                 class="relative flex items-center justify-center rounded-full border-[3px] bg-white shadow-card transition-all"
                 style="border-color: {color}; width: {avatarPx}px; height: {avatarPx}px"
@@ -348,9 +358,6 @@
                 {mascot.points}
               </span>
             </div>
-            {#if isMine}
-              <span class="absolute -top-6 left-1/2 -translate-x-1/2 rounded-full bg-text px-2 py-0.5 text-[9px] font-semibold text-white">твой</span>
-            {/if}
           </div>
         </div>
       {/each}
