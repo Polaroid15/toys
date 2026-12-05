@@ -36,13 +36,21 @@
     {#each tabs as tab (tab.page)}
       <button
         type="button"
-        class="flex flex-1 flex-col items-center gap-0.5 py-2.5 text-[11px] transition-colors
-          {active === tab.page ? 'text-brand' : 'text-text-dim'}"
+        class="relative flex flex-1 flex-col items-center py-2"
         onclick={() => select(tab.page)}
         aria-current={active === tab.page ? "page" : undefined}
       >
-        <tab.icon size={22} {...AIRY} />
-        {tab.label}
+        <span
+          class="absolute top-0 h-[3px] w-9 rounded-full bg-brand transition-opacity
+            {active === tab.page ? 'opacity-100' : 'opacity-0'}"
+        ></span>
+        <span
+          class="mt-1 flex flex-col items-center gap-0.5 rounded-2xl px-4 py-1 transition-colors
+            {active === tab.page ? 'bg-brand/15 text-brand' : 'text-text-dim'}"
+        >
+          <tab.icon size={22} {...AIRY} />
+          <span class="text-[11px] {active === tab.page ? 'font-semibold' : ''}">{tab.label}</span>
+        </span>
       </button>
     {/each}
   </div>
