@@ -33,6 +33,14 @@
     amountMax: number;
   };
 
+  type RoundCfg = {
+    minChoice: number; maxChoice: number; rtpBps: number;
+    choiceWindowSec: number; gapBetweenRoundsSec: number;
+    iterationsCount: number; iterationMs: number; maxStepPerIteration: number;
+  };
+  let cfg: RoundCfg | null = $state(null);
+  let cfgSaved = $state("");
+
   let botSettings: BotSettings | null = $state(null);
   let newGameSlug = $state("");
   let newGameTitle = $state("");
@@ -105,6 +113,8 @@
     if (selectedSlug) {
       await loadMascots();
       botSettings = await api<{ bots: BotSettings }>(`/admin/games/${selectedSlug}/bots`).then((r) => r.bots);
+      const g = games.find((x) => x.slug === selectedSlug);
+      cfg = g?.config ? { ...g.config } : null;
     }
     audit = (await api<{ entries: AuditEntry[] }>("/admin/audit?limit=30")).entries;
     events = (await api<{ events: SeasonalEvent[] }>("/admin/events")).events;
@@ -184,6 +194,17 @@
     a.href = URL.createObjectURL(blob);
     a.download = "toys-stats.csv";
     a.click();
+  }
+
+  async function saveConfig() {
+    if (!selectedSlug || !cfg) return;
+    await api(`/admin/games/${selectedSlug}`, {
+      method: "PATCH",
+      body: JSON.stringify({ config: { ...cfg } }),
+    });
+    cfgSaved = "Сохранено — применится со следующего раунда";
+    setTimeout(() => (cfgSaved = ""), 2500);
+    await loadAll();
   }
 
   async function adjustBalance() {
@@ -344,6 +365,51 @@
             + Маскот
           </button>
         </div>
+      </section>
+
+      <section>
+        <h2 class="mb-3 text-lg font-medium">Параметры раунда «{selectedSlug || "—"}»</h2>
+        {#if cfg}
+          <div class="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <label class="flex flex-col gap-1 text-xs text-text-dim">
+              Окно выбора, сек
+              <input type="number" min="5" max="300" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.choiceWindowSec} />
+            </label>
+            <label class="flex flex-col gap-1 text-xs text-text-dim">
+              Итераций гонки
+              <input type="number" min="3" max="60" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.iterationsCount} />
+            </label>
+            <label class="flex flex-col gap-1 text-xs text-text-dim">
+              Такт гонки, мс
+              <input type="number" min="500" max="10000" step="500" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.iterationMs} />
+            </label>
+            <label class="flex flex-col gap-1 text-xs text-text-dim">
+              Пауза, сек
+              <input type="number" min="0" max="60" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.gapBetweenRoundsSec} />
+            </label>
+            <label class="flex flex-col gap-1 text-xs text-text-dim">
+              Мин. поддержка
+              <input type="number" min="1" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.minChoice} />
+            </label>
+            <label class="flex flex-col gap-1 text-xs text-text-dim">
+              Макс. поддержка
+              <input type="number" min="1" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.maxChoice} />
+            </label>
+            <label class="flex flex-col gap-1 text-xs text-text-dim">
+              Доля платформы, bps
+              <input type="number" min="0" max="10000" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.rtpBps} />
+            </label>
+          </div>
+          <div class="flex items-center gap-3">
+            <button type="button" class="rounded-xl bg-brand px-4 py-1.5 text-xs font-semibold text-bg" onclick={saveConfig}>
+              Сохранить
+            </button>
+            {#if cfgSaved}<span class="text-xs text-brand">{cfgSaved}</span>{/if}
+          </div>
+          <p class="mt-2 text-xs text-text-dim">Применяется со следующего раунда; идущий — не прерывается.</p>
+        {:else}
+          <p class="text-xs text-text-dim">Выбери вариант выше.</p>
+        {/if}
       </section>
 
       <section>

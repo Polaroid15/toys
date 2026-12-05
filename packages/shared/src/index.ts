@@ -52,7 +52,7 @@ export const DEFAULT_ROUND_CONFIG: RoundConfig = {
   minChoice: 10,
   maxChoice: 10000,
   rtpBps: 9500,
-  choiceWindowSec: 45,
+  choiceWindowSec: 20,
   gapBetweenRoundsSec: 3,
   iterationsCount: 10,
   iterationMs: 2000,
