@@ -2,6 +2,7 @@
 // Запуск: k6 run deploy/k6/rounds.js   (TARGET: https://… или http://localhost:3000)
 // Цели (docs/04): 5k CCU, p95 < 300ms — на проде; локально проверяем стабильность.
 import http from "k6/http";
+import { uuidv4 } from "https://jslib.k6.io/k6-utils/1.2.0/index.js";
 import { check, sleep } from "k6";
 
 const BASE = __ENV.TARGET || "http://localhost:3000";
@@ -43,7 +44,7 @@ export default function (data) {
         roundId: round.roundId,
         mascotId: mascot.id,
         amount: 10,
-        idempotencyKey: `${__VU}-${__ITER}`,
+        idempotencyKey: uuidv4(),
       }),
       { headers },
     );

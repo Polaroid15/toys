@@ -15,12 +15,17 @@ export async function setupSockets(server: HttpServer): Promise<{ close(): Promi
     cors: { origin: true, credentials: true },
   });
 
-  // Redis-adapter: broadcast работает между несколькими инстансами api (Этап 5)
-  const { createAdapter } = await import("@socket.io/redis-adapter");
-  const pub = pubConnection();
-  const sub = pub.duplicate();
-  await Promise.all([pub.connect(), sub.connect()]);
-  io.adapter(createAdapter(pub, sub));
+  // Redis-adapter: broadcast между инстансами api (Этап 5).
+  // Пакет может отсутствовать в dev-контейнере — деградируем без adapter.
+  const adapterModule = (await import("@socket.io/redis-adapter").catch(() => null)) as unknown as
+    | { createAdapter: (p: Redis, s: Redis) => unknown }
+    | null;
+  if (adapterModule) {
+    const { createAdapter } = adapterModule;
+    const pub = pubConnection();
+    const sub = pub.duplicate();
+    io.adapter(createAdapter(pub, sub));
+  }
 
   io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token;

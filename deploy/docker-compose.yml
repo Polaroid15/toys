@@ -77,7 +77,6 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
-      pull: false
       args:
         APP: api
     profiles: ["dev", "full"]
@@ -103,7 +102,6 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
-      pull: false
       args:
         APP: worker
     profiles: ["dev", "full"]

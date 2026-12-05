@@ -68,7 +68,7 @@ export function registerGameRoutes(app: FastifyInstance, db: Db): void {
     idempotencyKey: z.string().uuid(),
   });
 
-  app.post("/games/:slug/bets", { preHandler: requireAuth }, async (req, reply) => {
+  app.post("/games/:slug/choices", { preHandler: requireAuth }, async (req, reply) => {
     const { slug } = req.params as { slug: string };
     const parsed = ChoiceBody.safeParse(req.body);
     if (!parsed.success) {
