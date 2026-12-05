@@ -252,29 +252,53 @@
   </div>
 
   <div class="race-track relative rounded-[28px] border border-white bg-surface p-3 shadow-card">
+    <div class="mb-3 flex items-center justify-between rounded-full bg-white/80 px-4 py-2 text-sm">
+      <span class="font-bold text-text">Призовой фонд</span>
+      <span class="font-extrabold text-brand">
+        {round.mascots.reduce((s, m) => s + m.totalChoice, 0)} звёзд
+      </span>
+    </div>
+    <div class="mb-3 flex items-center justify-between rounded-full bg-surface-raised px-4 py-1.5 text-xs">
+      <span class="text-text-dim">Очки раунда</span>
+      <span class="bar-live font-mono text-sm font-bold text-brand">
+        {round.mascots.reduce((s, m) => s + m.points, 0)}
+      </span>
+    </div>
     <div class="flex h-[380px] items-stretch gap-1.5">
       {#each round.mascots as mascot, idx (mascot.id)}
         {@const fillPct = Math.max(8, (mascot.points / maxPoints) * 92)}
         {@const color = MASCOT_COLORS[idx % MASCOT_COLORS.length]}
         {@const isMine = myChoicesThisRound.has(mascot.id)}
         {@const isLeader = mascot.points === maxPoints && mascot.points > 0}
-        <div class="relative flex h-full flex-1 flex-col justify-end">
+        <div
+          class="relative flex h-full flex-1 flex-col justify-end"
+          title={mascot.title}
+          role="button"
+          tabindex="-1"
+          onpointerdown={() => startPress(mascot.title)}
+          onpointerup={cancelPress}
+          onpointerleave={cancelPress}
+          onclick={() => {
+            cancelPress();
+            if (choosingOpen) selectedMascotId = selectedMascotId === mascot.id ? null : mascot.id;
+          }}
+        >
           <!-- колонна: растёт с очками -->
           <div
             class="absolute bottom-0 left-1/2 w-[78%] -translate-x-1/2 rounded-t-2xl transition-all duration-700 ease-out"
             style="height: {fillPct}%; background: linear-gradient(180deg, {color}66 0%, {color}2a 100%); border: 2px solid {color}88; border-bottom: none;"
           ></div>
-          <!-- аватар на вершине колонны: двигается вместе с очками -->
+          <!-- аватар на вершине колонны: поднимается вместе с очками -->
           <div
             class="absolute bottom-0 left-1/2 w-full -translate-x-1/2 transition-all duration-700 ease-out"
             style="height: {fillPct}%"
           >
             <div class="absolute -top-12 left-1/2 flex -translate-x-1/2 flex-col items-center">
               <div
-                class="relative flex h-12 w-12 items-center justify-center rounded-full border-[3px] bg-white shadow-card transition-all"
-                style="border-color: {color}"
+                class="relative flex items-center justify-center rounded-full border-[3px] bg-white shadow-card transition-all"
+                style="border-color: {color}; width: {avatarPx}px; height: {avatarPx}px"
               >
-                <img src={mascot.imageUrl} alt={mascot.title} class="h-9 w-9 object-contain" />
+                <img src={mascot.imageUrl} alt={mascot.title} class="h-[76%] w-[76%] object-contain" />
                 {#if isLeader}
                   <span class="pop-in absolute -top-3 rounded-full bg-sunny px-1.5 py-0.5 text-[9px] font-bold text-text">лидер</span>
                 {/if}
@@ -287,10 +311,6 @@
               <span class="absolute -top-6 left-1/2 -translate-x-1/2 rounded-full bg-text px-2 py-0.5 text-[9px] font-semibold text-white">твой</span>
             {/if}
           </div>
-          <!-- имя на «старте» -->
-          <span class="mt-1 truncate rounded-lg bg-white/80 px-1 py-0.5 text-center text-[10px] font-medium text-text-dim">
-            {mascot.title}
-          </span>
         </div>
       {/each}
     </div>
