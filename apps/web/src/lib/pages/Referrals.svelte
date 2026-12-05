@@ -68,7 +68,3 @@
     </div>
   {/if}
 {/if}
-
-__zcode_status=$?
-if [ "$__zcode_status" -eq 0 ]; then pwd -P > '/var/folders/f1/hlsxj85s4tbgfy5v0p6_7zbc0000gq/T/zcode-c287c6e1-1c9b-44e2-8817-306a9db18ed6-cwd'; fi
-exit "$__zcode_status"
