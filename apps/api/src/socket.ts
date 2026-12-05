@@ -17,14 +17,17 @@ export async function setupSockets(server: HttpServer): Promise<{ close(): Promi
 
   // Redis-adapter: broadcast между инстансами api (Этап 5).
   // Пакет может отсутствовать в dev-контейнере — деградируем без adapter.
+  let adapterPub: Redis | null = null;
+  let adapterSub: Redis | null = null;
   const adapterModule = (await import("@socket.io/redis-adapter").catch(() => null)) as unknown as
-    | { createAdapter: (p: Redis, s: Redis) => unknown }
+    | { createAdapter: (p: Redis, s: Redis) => never }
     | null;
   if (adapterModule) {
     const { createAdapter } = adapterModule;
-    const pub = pubConnection();
-    const sub = pub.duplicate();
-    io.adapter(createAdapter(pub, sub));
+    adapterPub = pubConnection();
+    adapterSub = adapterPub.duplicate();
+    await Promise.all([adapterPub.connect(), adapterSub.connect()]).catch(() => undefined);
+    io.adapter(createAdapter(adapterPub, adapterSub));
   }
 
   io.use(async (socket, next) => {
@@ -87,8 +90,8 @@ export async function setupSockets(server: HttpServer): Promise<{ close(): Promi
   return {
     close: async () => {
       eventsSub.disconnect();
-      pub.disconnect();
-      sub.disconnect();
+      adapterPub?.disconnect();
+      adapterSub?.disconnect();
       await io.close();
     },
   };
