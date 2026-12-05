@@ -114,6 +114,7 @@ services:
     environment:
       <<: *api-env
       TEMPORAL_ADDRESS: temporal:7233
+      PLATFORM_CUSTOMER_ID: "00000000-0000-0000-0000-000000000001"
     command: ["pnpm", "--filter", "@toys/worker", "start"]
 
   caddy:

@@ -85,13 +85,13 @@ body {
     linear-gradient(225deg, rgba(255, 194, 75, 0.08) 0 18px, transparent 19px);
 }
 
-/* Читаемость текста поверх любого фона: обводка (paint-order: stroke) */
+/* Читаемость текста поверх любого фона: тонкая обводка (paint-order: stroke) */
 .txt-stroke {
   paint-order: stroke fill;
-  -webkit-text-stroke: 4px rgba(255, 255, 255, 0.9);
-  text-shadow: 0 1px 8px rgba(23, 50, 58, 0.35);
+  -webkit-text-stroke: 2px rgba(255, 255, 255, 0.72);
+  text-shadow: 0 1px 4px rgba(23, 50, 58, 0.22);
 }
 .txt-stroke-sm {
   paint-order: stroke fill;
-  -webkit-text-stroke: 3px rgba(255, 255, 255, 0.9);
+  -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.72);
 }

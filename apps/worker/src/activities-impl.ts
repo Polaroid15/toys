@@ -43,6 +43,10 @@ export interface RoundActivitiesDeps {
   redisUrl: string;
 }
 
+/** Системный аккаунт платформы: туда уходит доля фонда (10000 − rtpBps). См. seed.sql. */
+const PLATFORM_CUSTOMER_ID =
+  process.env.PLATFORM_CUSTOMER_ID ?? "00000000-0000-0000-0000-000000000001";
+
 /**
  * Activities — единственное место с I/O и случайностью (docs/02, детерминизм):
  * workflow-код только читает их результаты.
@@ -175,6 +179,12 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
     if (!round) {
       throw new Error(`round ${roundId} not found`);
     }
+    if (round.state === "finished") {
+      // Повторный вызов (ретрай активности / раунд уже закрыт force-finish):
+      // деньги разведены, повторное начисление недопустимо.
+      log.warn(`round ${roundId} already finished — skip finalize`);
+      return { winnerMascotId: null };
+    }
     const config = RoundConfigSchema.parse(round.config);
     const gameId = round.gameId;
 
@@ -211,7 +221,7 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
     }));
     const botOwners = new Set(choiceRows.filter((c) => c.isBot).map((c) => c.id));
 
-    const { awards, fund } = computeAwards(choiceInputs, winnerMascotId ?? -1, config.rtpBps);
+    const { awards, fund, platformShare } = computeAwards(choiceInputs, winnerMascotId ?? -1, config.rtpBps);
 
     await inTransaction(db, async (tx) => {
       for (const rm of rmRows) {
@@ -262,6 +272,13 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
             reason: "win",
           });
         }
+      }
+      // Доля платформы (10000 − rtpBps от фонда) — фиксируем в ledger на системном аккаунте.
+      if (platformShare > 0) {
+        await credit(tx, PLATFORM_CUSTOMER_ID, platformShare, "Fee", {
+          sourceType: "round",
+          sourceId: { roundId, gameId, rtpBps: config.rtpBps },
+        });
       }
       await tx
         .update(rounds)

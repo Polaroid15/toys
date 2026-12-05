@@ -1,6 +1,6 @@
 import type { Client } from "@temporalio/client";
 import { WorkflowExecutionAlreadyStartedError } from "@temporalio/client";
-import { DEFAULT_ROUND_CONFIG, RoundConfigObject } from "@toys/shared";
+import { DEFAULT_ROUND_CONFIG, RoundConfigObject, RoundConfigSchema } from "@toys/shared";
 import type { Db } from "@toys/store";
 import {
   auditLog,
@@ -63,7 +63,14 @@ export function registerAdminRoutes(
   registerSeasonalAdminRoutes(app, db, temporal);
   app.get("/admin/games", { preHandler: requireAdmin }, async () => {
     const rows = await db.select().from(games).orderBy(games.createdAt);
-    return { games: rows };
+    // Отдаём эффективный конфиг (схема дозаполняет дефолты): админка видит реальные значения,
+    // даже если в jsonb записан частичный или legacy-конфиг.
+    return {
+      games: rows.map((g) => ({
+        ...g,
+        config: RoundConfigSchema.parse({ ...DEFAULT_ROUND_CONFIG, ...(g.config ?? {}) }),
+      })),
+    };
   });
 
   app.post("/admin/games", { preHandler: requireAdmin }, async (req, reply) => {

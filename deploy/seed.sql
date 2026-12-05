@@ -88,3 +88,8 @@ VALUES (
   true
 )
 ON CONFLICT (code) DO NOTHING;
+
+-- Системный аккаунт платформы: получатель доли фонда (10000 − rtpBps), ledger kind='Fee'
+INSERT INTO customer (id, telegram_user_id, username, is_bot)
+VALUES ('00000000-0000-0000-0000-000000000001', 0, 'platform', true)
+ON CONFLICT DO NOTHING;

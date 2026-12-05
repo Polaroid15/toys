@@ -105,16 +105,30 @@
     }
   }
 
+  async function loadGameContext() {
+    if (!selectedSlug) {
+      return;
+    }
+    await loadMascots();
+    botSettings = await api<{ bots: BotSettings }>(`/admin/games/${selectedSlug}/bots`).then((r) => r.bots);
+    const g = games?.find((x) => x.slug === selectedSlug);
+    cfg = g?.config ? { ...g.config } : null;
+    cfgSaved = "";
+  }
+
+  async function selectGame(slug: string) {
+    if (selectedSlug === slug) return;
+    selectedSlug = slug;
+    await loadGameContext();
+  }
+
   async function loadAll() {
     games = (await api<{ games: Game[] }>("/admin/games")).games;
     if (selectedSlug === "" && games[0]) {
       selectedSlug = games[0].slug;
     }
     if (selectedSlug) {
-      await loadMascots();
-      botSettings = await api<{ bots: BotSettings }>(`/admin/games/${selectedSlug}/bots`).then((r) => r.bots);
-      const g = games.find((x) => x.slug === selectedSlug);
-      cfg = g?.config ? { ...g.config } : null;
+      await loadGameContext();
     }
     audit = (await api<{ entries: AuditEntry[] }>("/admin/audit?limit=30")).entries;
     events = (await api<{ events: SeasonalEvent[] }>("/admin/events")).events;
@@ -306,21 +320,25 @@
   {:else}
     <div class="flex flex-col gap-8">
       <section>
-        <h2 class="mb-3 text-lg font-medium">Варианты игры</h2>
+        <div class="mb-1 flex items-baseline justify-between">
+          <h2 class="text-lg font-medium">Варианты игры</h2>
+          <span class="text-xs text-text-dim">выбери вариант — его настройки ниже</span>
+        </div>
+        <p class="mb-3 text-xs text-text-dim">
+          Вариант — отдельная игра со своими маскотами, окном выбора, гонкой и ботами. Все варианты идут параллельно.
+        </p>
         <div class="mb-4 flex flex-col gap-2">
           {#if games}
             {#each games as game (game.id)}
-              <div class="flex items-center justify-between rounded-xl border border-surface bg-surface px-4 py-3">
-                <button
-                  type="button"
-                  class="text-left {selectedSlug === game.slug ? 'text-brand' : ''}"
-                  onclick={() => {
-                    selectedSlug = game.slug;
-                    void loadMascots();
-                  }}
-                >
-                  <div class="font-medium">{game.title}</div>
-                  <div class="text-xs text-text-dim">/{game.slug} · RTP {game.config?.rtpBps ?? 9500}bps</div>
+              <div class="flex items-center justify-between rounded-xl border px-4 py-3 transition-colors {selectedSlug === game.slug ? 'border-brand bg-brand/5' : 'border-surface bg-surface'}">
+                <button type="button" class="flex items-center gap-2.5 text-left" onclick={() => selectGame(game.slug)}>
+                  <span class="h-2.5 w-2.5 shrink-0 rounded-full {selectedSlug === game.slug ? 'bg-brand' : 'bg-surface-raised'}"></span>
+                  <span>
+                    <span class="block font-medium {selectedSlug === game.slug ? 'text-brand' : ''}">{game.title}</span>
+                    <span class="block text-xs text-text-dim">
+                      /{game.slug} · окно {game.config?.choiceWindowSec ?? 20} сек · платформа {(((10000 - (game.config?.rtpBps ?? 9500)) / 100)).toFixed(1)}%
+                    </span>
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -340,11 +358,16 @@
             + Вариант
           </button>
         </div>
+        <p class="mt-1.5 text-xs text-text-dim">Новый вариант стартует сразу; картинки маскотов положи в content/variants/&lt;slug&gt;/ — пересборка образа не нужна.</p>
       </section>
 
-      <section>
-        <h2 class="mb-3 text-lg font-medium">Маскоты «{selectedSlug || "—"}»</h2>
-        <div class="mb-4 flex flex-col gap-1.5">
+      <section class="rounded-2xl border border-surface bg-surface/50 p-4">
+        <h2 class="mb-1 text-lg font-medium">Выбранный вариант: {selectedSlug || "—"}</h2>
+        <p class="mb-4 text-xs text-text-dim">Маскоты, параметры раунда и боты — всё по этому варианту в одном месте.</p>
+
+        <h3 class="mb-1 text-sm font-semibold">Маскоты</h3>
+        <p class="mb-2 text-xs text-text-dim">Участники гонки. «Скрыт» — маскот не попадёт в новые раунды; идущий раунд не трогается.</p>
+        <div class="mb-3 flex flex-col gap-1.5">
           {#each mascots as m (m.id)}
             <div class="flex items-center gap-3 rounded-xl border border-surface bg-surface px-3 py-2">
               <img src={m.imageUrl} alt="" class="h-8 w-8 object-contain" />
@@ -365,39 +388,46 @@
             + Маскот
           </button>
         </div>
-      </section>
+        <p class="mt-1.5 text-xs text-text-dim">Картинка нового маскота: /content/variants/{selectedSlug || "&lt;slug&gt;"}/{mascots.length + 1}.svg — положи файл в content/ по этому пути.</p>
 
-      <section>
-        <h2 class="mb-3 text-lg font-medium">Параметры раунда «{selectedSlug || "—"}»</h2>
+        <h3 class="mt-6 mb-1 text-sm font-semibold">Параметры раунда</h3>
+        <p class="mb-2 text-xs text-text-dim">Применяются со следующего раунда; идущий не прерывается.</p>
         {#if cfg}
-          <div class="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div class="mb-3 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
             <label class="flex flex-col gap-1 text-xs text-text-dim">
               Окно выбора, сек
               <input type="number" min="5" max="300" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.choiceWindowSec} />
+              <span class="text-[10px] leading-tight">5–300 · сколько секунд открыт приём прогнозов</span>
             </label>
             <label class="flex flex-col gap-1 text-xs text-text-dim">
               Итераций гонки
               <input type="number" min="3" max="60" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.iterationsCount} />
+              <span class="text-[10px] leading-tight">3–60 · шагов, за которые растут очки</span>
             </label>
             <label class="flex flex-col gap-1 text-xs text-text-dim">
               Такт гонки, мс
               <input type="number" min="500" max="10000" step="500" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.iterationMs} />
+              <span class="text-[10px] leading-tight">500–10000 · длительность одного шага</span>
             </label>
             <label class="flex flex-col gap-1 text-xs text-text-dim">
-              Пауза, сек
+              Пауза между раундами, сек
               <input type="number" min="0" max="60" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.gapBetweenRoundsSec} />
+              <span class="text-[10px] leading-tight">0–60 · тишина после гонки</span>
             </label>
             <label class="flex flex-col gap-1 text-xs text-text-dim">
-              Мин. поддержка
+              Мин. поддержка, звёзд
               <input type="number" min="1" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.minChoice} />
+              <span class="text-[10px] leading-tight">минимум 1</span>
             </label>
             <label class="flex flex-col gap-1 text-xs text-text-dim">
-              Макс. поддержка
+              Макс. поддержка, звёзд
               <input type="number" min="1" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.maxChoice} />
+              <span class="text-[10px] leading-tight">потолок одного прогноза</span>
             </label>
             <label class="flex flex-col gap-1 text-xs text-text-dim">
-              Доля платформы, bps
+              Возврат игрокам (RTP), bps
               <input type="number" min="0" max="10000" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.rtpBps} />
+              <span class="text-[10px] leading-tight">0–10000 · платформе уходит {(100 - cfg.rtpBps / 100).toFixed(1)}% фонда</span>
             </label>
           </div>
           <div class="flex items-center gap-3">
@@ -406,16 +436,17 @@
             </button>
             {#if cfgSaved}<span class="text-xs text-brand">{cfgSaved}</span>{/if}
           </div>
-          <p class="mt-2 text-xs text-text-dim">Применяется со следующего раунда; идущий — не прерывается.</p>
         {:else}
           <p class="text-xs text-text-dim">Выбери вариант выше.</p>
         {/if}
-      </section>
 
-      <section>
-        <h2 class="mb-3 text-lg font-medium">Боты-наполнители «{selectedSlug || "—"}»</h2>
+        <h3 class="mt-6 mb-1 text-sm font-semibold">Боты-наполнители</h3>
+        <p class="mb-2 text-xs text-text-dim">
+          Оживляют окно выбора: до 4 волн поддержки за раунд. Входят в призовой фонд, но призов не получают.
+          Настройка подхватывается со следующего раунда.
+        </p>
         {#if botSettings}
-          <div class="mb-3 flex flex-wrap items-center gap-3 text-sm">
+          <div class="mb-2 flex flex-wrap items-end gap-3 text-sm">
             <button
               type="button"
               class="rounded-full px-3 py-1 text-xs {botSettings.enabled ? 'bg-brand/15 text-brand' : 'bg-surface-raised text-text-dim'}"
@@ -423,33 +454,33 @@
             >
               {botSettings.enabled ? "включены" : "выключены"}
             </button>
-            <label class="flex items-center gap-1">
-              <span class="text-text-dim">кол-во</span>
-              <input type="number" class="w-16 rounded-xl border border-surface bg-transparent p-1.5 outline-none" bind:value={botSettings.botsCount} min="0" max="50" />
+            <label class="flex flex-col gap-0.5 text-xs text-text-dim">
+              ботов (0–50)
+              <input type="number" class="w-20 rounded-xl border border-surface bg-transparent p-1.5 text-sm text-text outline-none" bind:value={botSettings.botsCount} min="0" max="50" />
             </label>
-            <label class="flex items-center gap-1">
-              <span class="text-text-dim">от</span>
-              <input type="number" class="w-16 rounded-xl border border-surface bg-transparent p-1.5 outline-none" bind:value={botSettings.amountMin} min="1" />
+            <label class="flex flex-col gap-0.5 text-xs text-text-dim">
+              поддержка от, звёзд
+              <input type="number" class="w-20 rounded-xl border border-surface bg-transparent p-1.5 text-sm text-text outline-none" bind:value={botSettings.amountMin} min="1" />
             </label>
-            <label class="flex items-center gap-1">
-              <span class="text-text-dim">до</span>
-              <input type="number" class="w-16 rounded-xl border border-surface bg-transparent p-1.5 outline-none" bind:value={botSettings.amountMax} min="1" />
+            <label class="flex flex-col gap-0.5 text-xs text-text-dim">
+              до, звёзд
+              <input type="number" class="w-20 rounded-xl border border-surface bg-transparent p-1.5 text-sm text-text outline-none" bind:value={botSettings.amountMax} min="1" />
             </label>
             <button type="button" class="rounded-xl bg-brand px-4 py-1.5 text-xs font-semibold text-bg" onclick={saveBots}>
               Сохранить
             </button>
           </div>
-          <p class="text-xs text-text-dim">
-            Боты поддерживают маскотов в окне выбора (4 волны), входят в призовой фонд,
-            но призов не получают. Идеально для оживления раундов на старте.
-          </p>
+          <p class="text-xs text-text-dim">Рекомендация на старте: 10 ботов × 10–100 звёзд.</p>
         {:else}
           <p class="text-xs text-text-dim">Выбери вариант выше.</p>
         {/if}
       </section>
 
       <section>
-        <h2 class="mb-3 text-lg font-medium">Корректировка баланса</h2>
+        <h2 class="mb-1 text-lg font-medium">Корректировка баланса</h2>
+        <p class="mb-2 text-xs text-text-dim">
+          Ручное начисление (+) или списание (−) звёзд игроку. Причина обязательна — действие сразу попадёт в audit log.
+        </p>
         <div class="flex flex-wrap gap-2">
           <input class="min-w-56 flex-1 rounded-xl border border-surface bg-transparent p-2 text-sm outline-none" placeholder="customerId (uuid)" bind:value={adjustCustomerId} />
           <input type="number" class="w-24 rounded-xl border border-surface bg-transparent p-2 text-sm outline-none" bind:value={adjustAmount} />
@@ -461,7 +492,10 @@
       </section>
 
       <section>
-        <h2 class="mb-3 text-lg font-medium">Сезонные ивенты</h2>
+        <h2 class="mb-1 text-lg font-medium">Сезонные ивенты</h2>
+        <p class="mb-2 text-xs text-text-dim">
+          Календарь тем: когда наступает окно ивента (Новый год, 8 Марта), игра сама меняет оформление и включает подарок дня. Включается и выключается на лету, без деплоя.
+        </p>
         <div class="mb-4 flex flex-col gap-1.5">
           {#if events}
             {#each events as ev (ev.code)}
@@ -500,12 +534,13 @@
       </section>
 
       <section>
-        <h2 class="mb-3 text-lg font-medium">
+        <h2 class="mb-1 text-lg font-medium">
           Статистика (14 дней)
           <button type="button" class="ml-2 rounded-full bg-surface-raised px-3 py-1 text-xs text-text-dim" onclick={downloadCsv}>
             CSV
           </button>
         </h2>
+        <p class="mb-2 text-xs text-text-dim">Сводка по суткам: игроки, выборы, звёзды. Итоги за день подводятся в 00:10 UTC.</p>
         {#if stats && stats.length > 0}
           <div class="mb-2 flex text-xs text-text-dim">
             <span class="w-24">день</span>
@@ -533,7 +568,10 @@
       </section>
 
       <section>
-        <h2 class="mb-3 text-lg font-medium">Флаги (kill switches)</h2>
+        <h2 class="mb-1 text-lg font-medium">Флаги (kill switches)</h2>
+        <p class="mb-2 text-xs text-text-dim">
+          Аварийные выключатели: мгновенно отключают механику — подарки, призы лидерборда, «Второй шанс», рефералов, награды за вход. Для инцидентов, без деплоя.
+        </p>
         <div class="mb-3 flex flex-col gap-1.5">
           {#if flags}
             {#each flags as flag (flag.code)}
@@ -562,7 +600,10 @@
       </section>
 
       <section>
-        <h2 class="mb-3 text-lg font-medium">Раунды (последние)</h2>
+        <h2 class="mb-1 text-lg font-medium">Раунды (последние)</h2>
+        <p class="mb-2 text-xs text-text-dim">
+          Активные и недавние раунды. «force-finish» завершает зависший раунд сейчас и возвращает звёзды за незавершённые выборы игроков.
+        </p>
         <div class="flex flex-col gap-1">
           {#if rounds}
             {#each rounds as r (r.id)}
@@ -582,7 +623,8 @@
       </section>
 
       <section>
-        <h2 class="mb-3 text-lg font-medium">Audit log</h2>
+        <h2 class="mb-1 text-lg font-medium">Audit log</h2>
+        <p class="mb-2 text-xs text-text-dim">Все админ-действия пишутся сюда автоматически — кто, что и когда изменил.</p>
         <div class="flex flex-col gap-1">
           {#each audit as entry (entry.id)}
             <div class="rounded-lg border border-surface bg-surface px-3 py-1.5 text-xs text-text-dim">
