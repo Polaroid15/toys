@@ -2,7 +2,7 @@
   import { onDestroy, onMount } from "svelte";
   import { Coins, Users, WifiOff } from "lucide-svelte";
   import type { GameEvent, RoundDto } from "@toys/shared";
-  import { ApiError, claimSecondChance, fetchActiveRound, fetchMe, makeChoice, requestTopup } from "../api.js";
+  import { ApiError, claimSecondChance, fetchActiveRound, fetchLastWinner, fetchMe, makeChoice, requestTopup } from "../api.js";
   import { connectGameSocket, joinGameRoom, leaveGameRoom } from "../socket.js";
   import { navigate } from "../router.js";
   import { hapticLight } from "../telegram.js";
@@ -14,7 +14,8 @@
   let round = $state<RoundDto | null>(null);
   let confetti = $state<{ left: string; color: string; delay: string }[]>([]);
   let balance = $state(0);
-  let selectedMascotId: number | null = $state(null);
+  /** Модалка прогноза: открытая колонна (маскот). null — закрыта. */
+  let chooserMascotId: number | null = $state(null);
   let choiceAmount = $state(50);
   let placing = $state(false);
   let offline = $state(false);
@@ -33,7 +34,8 @@
     round && round.state === "running" ? Math.min(100, (round.currentIteration / round.iterationsCount) * 100) : 0,
   );
   const maxPoints = $derived(round ? Math.max(...round.mascots.map((m) => m.points), 1) : 1);
-  // кнопка прогноза блокируется с явной причиной: окно закрылось / меньше минимума / не хватает звёзд
+  // модалка прогноза: текущий маскот + блокировка кнопки с явной причиной
+  const chooserMascot = $derived(round?.mascots.find((m) => m.id === chooserMascotId) ?? null);
   const betBlocked = $derived(
     placing || !choosingOpen || choiceAmount < (round?.config.minChoice ?? 1) || choiceAmount > balance,
   );
@@ -91,14 +93,18 @@
           navigate("/profile");
         }
       }
+      try {
+        if (!lastWinner) {
+          lastWinner = await fetchLastWinner(slug); // плашка победителя — сразу, а не после первого финала
+        }
+      } catch {
+        /* нет завершённых раундов — покажем «—» */
+      }
     })();
 
     socket = connectGameSocket((event: GameEvent) => {
       if (event.type === "board" && event.round.gameSlug === slug) {
         round = event.round;
-        if (event.round.state === "choosing") {
-          lastWinner = null; // новое окно выбора — плашка победителя уступает место гонке
-        }
         offline = false;
       } else if (event.type === "round-ended" && event.round.gameSlug === slug) {
         round = event.round;
@@ -123,7 +129,7 @@
           : event.round.mascots.find((m) => myChoicesThisRound.has(m.id));
         secondChanceRoundId = myLost && !myWin ? event.round.roundId : null;
         myChoicesThisRound = new Set();
-        selectedMascotId = null;
+        chooserMascotId = null; // раунд закрыт — модалка прогноза больше не нужна
       } else if (event.type === "balance") {
         balance = event.balance;
       }
@@ -191,7 +197,7 @@
       });
       balance = res.balance;
       myChoicesThisRound.add(mascotId);
-      selectedMascotId = null;
+      chooserMascotId = null; // ставка размещена — модалка закрылась
     } catch (err) {
       if (err instanceof ApiError && err.code === "insufficient_funds") {
         lastWinBanner = { title: "Не хватает звёзд", subtitle: "Пополнение звёзд появится в магазине (soon)" };
@@ -289,17 +295,14 @@
       </span>
     </div>
     <div class="mb-3 flex items-center justify-between rounded-full bg-surface-raised px-4 py-1.5 text-xs">
+      <span class="text-text-dim">Последний победитель</span>
       {#if lastWinner}
-        <span class="text-text-dim">Последний победитель</span>
         <span class="flex items-center gap-1.5">
           <img src={lastWinner.imageUrl} alt="" class="h-5 w-5 rounded-full border border-white bg-white object-contain shadow-sm" />
           <span class="font-semibold text-text">{lastWinner.title}</span>
         </span>
       {:else}
-        <span class="text-text-dim">Очки раунда</span>
-        <span class="bar-live font-mono text-sm font-bold text-brand">
-          {round.mascots.reduce((s, m) => s + m.points, 0)}
-        </span>
+        <span class="text-text-dim">— первый раунд —</span>
       {/if}
     </div>
     <div class="flex h-[380px] items-stretch gap-1.5">
@@ -309,8 +312,7 @@
         {@const isMine = myChoicesThisRound.has(mascot.id)}
         {@const isLeader = mascot.points === maxPoints && mascot.points > 0}
         <div
-          class="relative flex h-full flex-1 flex-col justify-end transition-all duration-300
-            {selectedMascotId === mascot.id ? 'rounded-2xl bg-brand/8 ring-2 ring-brand' : ''}"
+          class="relative flex h-full flex-1 flex-col justify-end"
           title={mascot.title}
           role="button"
           tabindex="-1"
@@ -319,7 +321,7 @@
           onpointerleave={cancelPress}
           onclick={() => {
             cancelPress();
-            if (choosingOpen) selectedMascotId = selectedMascotId === mascot.id ? null : mascot.id;
+            if (choosingOpen) chooserMascotId = mascot.id; // окно выбора открыто — модалка прогноза
           }}
         >
           <!-- колонна: растёт с очками -->
@@ -365,20 +367,38 @@
   <div class="mb-2 rounded-xl bg-surface-raised px-3 py-1.5 text-center text-xs text-text">{tipTitle}</div>
 {/if}
 
-  {#if choosingOpen}
-    <div class="mt-4 rounded-2xl border border-brand/30 bg-surface p-4">
-      {#if selectedMascotId === null}
-        <div class="py-1 text-center text-sm text-text-dim">Выбери маскота — нажми на его колонну</div>
-      {:else}
-        <div class="mb-3 text-sm text-text-dim">
-          Прогноз на <span class="font-medium text-text">{round.mascots.find((m) => m.id === selectedMascotId)?.title}</span>
+  {#if chooserMascot}
+    <!-- Модалка прогноза: открылась по клику на колонну -->
+    <div
+      class="fixed inset-0 z-50 flex items-end justify-center bg-black/40"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Прогноз"
+      onclick={(e) => {
+        if (e.target === e.currentTarget) chooserMascotId = null;
+      }}
+      onkeydown={(e) => {
+        if (e.key === "Escape") chooserMascotId = null;
+      }}
+    >
+      <div class="w-full rounded-t-3xl border-t border-white bg-surface p-5 pb-7 shadow-card pop-in sm:max-w-md">
+        <div class="mb-4 flex items-center gap-3">
+          <img
+            src={chooserMascot.imageUrl}
+            alt=""
+            class="h-12 w-12 rounded-full border-2 border-white bg-white object-contain shadow-sm"
+          />
+          <div class="flex-1">
+            <div class="text-base font-bold leading-tight">Поддержать {chooserMascot.title}</div>
+            <div class="text-xs text-text-dim">Окно выбора: {secondsLeft} сек · баланс {balance} звёзд</div>
+          </div>
         </div>
         <div class="mb-3 flex flex-wrap gap-2">
           {#each CHOICE_PRESETS as preset (preset)}
             <button
               type="button"
-              class="rounded-full px-3 py-1.5 text-sm transition-colors
-                {choiceAmount === preset ? 'bg-brand text-bg font-semibold' : 'bg-surface-raised text-text-dim'}"
+              class="rounded-full px-4 py-2 text-sm transition-colors
+                {choiceAmount === preset ? 'bg-brand font-semibold text-bg' : 'bg-surface-raised text-text-dim'}"
               onclick={() => (choiceAmount = preset)}
             >
               {preset}
@@ -387,7 +407,7 @@
         </div>
         <input
           type="number"
-          class="mb-3 w-full rounded-xl border border-surface-raised bg-transparent p-2.5 text-center outline-none"
+          class="mb-3 w-full rounded-xl border border-surface-raised bg-transparent p-2.5 text-center text-lg font-semibold outline-none"
           bind:value={choiceAmount}
           min={round.config.minChoice}
           max={round.config.maxChoice}
@@ -395,9 +415,9 @@
         <button
           type="button"
           disabled={betBlocked}
-          class="w-full rounded-full bg-brand py-2.5 text-sm font-semibold text-bg transition-colors
-            {betBlocked ? 'opacity-40' : 'active:bg-brand-strong'}"
-          onclick={() => submitBet(selectedMascotId as number)}
+          class="w-full rounded-full bg-brand py-3 text-sm font-semibold text-bg transition-colors
+            {betBlocked ? 'opacity-40' : 'active:bg-brand-strong shadow-cta'}"
+          onclick={() => submitBet(chooserMascot.id)}
         >
           {placing
             ? "Секунду…"
@@ -407,13 +427,16 @@
                 ? `Минимум ${round.config.minChoice} звёзд`
                 : choiceAmount > balance
                   ? `Не хватает звёзд — баланс ${balance}`
-                  : `Прогноз: ${choiceAmount} звёзд`}
+                  : `Поддержать: ${choiceAmount} звёзд`}
         </button>
-      {/if}
-    </div>
-  {:else if selectedMascotId !== null}
-    <div class="mt-4 rounded-2xl border border-surface-raised bg-surface p-3 text-center text-sm text-text-dim">
-      Окно выбора закрылось — новый раунд вот-вот начнётся
+        <button
+          type="button"
+          class="mt-1 w-full rounded-full py-2 text-sm text-text-dim"
+          onclick={() => (chooserMascotId = null)}
+        >
+          Отмена
+        </button>
+      </div>
     </div>
   {/if}
 {/if}

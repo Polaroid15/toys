@@ -1,6 +1,6 @@
 import type { GameDto, RoundDto } from "@toys/shared";
 import type { Db } from "@toys/store";
-import { buildRoundDto, games, mascots, rounds } from "@toys/store";
+import { buildRoundDto, games, mascots, roundMascots, rounds } from "@toys/store";
 import { and, asc, desc, eq, ne } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -69,6 +69,31 @@ export function registerGameRoutes(app: FastifyInstance, db: Db): void {
           config: round.config,
         }),
       };
+    },
+  );
+
+  app.get(
+    "/games/:slug/last-winner",
+    { preHandler: requireAuth },
+    async (req, reply): Promise<{ winner: { title: string; imageUrl: string } | null }> => {
+      const { slug } = req.params as { slug: string };
+      const game = await db
+        .select({ id: games.id })
+        .from(games)
+        .where(eq(games.slug, slug))
+        .limit(1);
+      if (!game[0]) {
+        return reply.code(404).send({ code: "not_found", message: "game not found" }) as never;
+      }
+      const rows = await db
+        .select({ title: mascots.title, imageUrl: mascots.imageUrl })
+        .from(rounds)
+        .innerJoin(roundMascots, and(eq(roundMascots.roundId, rounds.id), eq(roundMascots.isWin, true)))
+        .innerJoin(mascots, eq(mascots.id, roundMascots.mascotId))
+        .where(and(eq(rounds.gameId, game[0].id), eq(rounds.state, "finished")))
+        .orderBy(desc(rounds.id))
+        .limit(1);
+      return { winner: rows[0] ?? null };
     },
   );
 

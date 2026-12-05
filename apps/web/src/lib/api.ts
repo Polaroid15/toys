@@ -128,6 +128,13 @@ export async function fetchActiveRound(slug: string): Promise<RoundDto | null> {
   return res.round;
 }
 
+export type LastWinner = { title: string; imageUrl: string };
+
+export async function fetchLastWinner(slug: string): Promise<LastWinner | null> {
+  const res = await call<{ winner: LastWinner | null }>(`/games/${slug}/last-winner`);
+  return res.winner;
+}
+
 export async function makeChoice(
   slug: string,
   input: { roundId: number; mascotId: number; amount: number; idempotencyKey: string },
