@@ -33,6 +33,27 @@
   );
   const maxPoints = $derived(round ? Math.max(...round.mascots.map((m) => m.points), 1) : 1);
 
+  // масштаб юнитов: чем больше маскотов, тем компактнее аватар (отступы равные)
+  const avatarPx = $derived(
+    round ? (round.mascots.length <= 6 ? 48 : round.mascots.length <= 8 ? 40 : 32) : 48,
+  );
+
+  // имя маскота: hover (title) + долгий тап/клик (мобилка) — docs/05
+  let pressTimer: ReturnType<typeof setTimeout> | null = $state(null);
+  let tipTitle = $state("");
+
+  function startPress(title: string) {
+    if (pressTimer) clearTimeout(pressTimer);
+    pressTimer = setTimeout(() => {
+      tipTitle = title;
+      setTimeout(() => (tipTitle = ""), 1600);
+    }, 450);
+  }
+  function cancelPress() {
+    if (pressTimer) clearTimeout(pressTimer);
+    pressTimer = null;
+  }
+
   const MASCOT_COLORS = ["#2fa8b5", "#ff8a5c", "#ffc24b", "#b8a7e2", "#7ac796", "#f2a0b5", "#5cc8f7", "#f56d3d"];
 
   function spawnConfetti() {
@@ -321,6 +342,10 @@
       Гонка очков — маскоты поднимаются к финишу!
     </div>
   {/if}
+
+{#if tipTitle}
+  <div class="mb-2 rounded-xl bg-surface-raised px-3 py-1.5 text-center text-xs text-text">{tipTitle}</div>
+{/if}
 
   {#if choosingOpen && selectedMascotId !== null}
     <div class="mt-4 rounded-2xl border border-brand/30 bg-surface p-4">
