@@ -25,7 +25,7 @@ const LocationBody = z
 
 const TelegramAuthBody = z.object({
   initData: z.string().min(1).max(4096),
-  location: LocationBody,
+  location: LocationBody.optional(),
 });
 const DevAuthBody = z.object({
   telegramUserId: z.coerce.bigint(),
