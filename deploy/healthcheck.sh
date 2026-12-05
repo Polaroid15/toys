@@ -6,7 +6,7 @@ BASE="${1:-http://localhost:3000}"
 
 fail=0
 for url in "$BASE/health/live" "$BASE/health/ready"; do
-  body=$(curl -sf --max-time 10 "$url" || echo '{"status":"down"}')
+  body=$(curl -sf --max-time 10 "$url") || { echo "FAIL $url: connection failed"; fail=1; continue; }
   echo "$body" | grep -q '"status":"ok"' || { echo "FAIL $url: $body"; fail=1; }
 done
 
