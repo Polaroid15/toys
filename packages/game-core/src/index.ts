@@ -12,8 +12,10 @@ export {
   type ChoiceInput,
   canAcceptChoice,
   computeAwards,
+  computeAwardsPodium,
   type PointsDelta,
   pickWinner,
+  pickWinners,
   type RoundTimingInput,
 } from "./rounds.js";
 export {

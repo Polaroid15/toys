@@ -2,8 +2,10 @@ import { Context } from "@temporalio/activity";
 import {
   applyPointsDelta,
   computeAwards,
+  computeAwardsPodium,
   mergeTheme,
   pickWinner,
+  pickWinners,
   pointsForRound,
 } from "@toys/game-core";
 import {
@@ -26,11 +28,11 @@ import {
   getBalance,
   inTransaction,
   ledgerEntries,
-  mascots,
+  toys,
   metricDaily,
   payments,
   pointsEntries,
-  roundMascots,
+  roundToys,
   rounds,
   seasonalEvents,
   forceFinishRound as storeForceFinish,
@@ -104,15 +106,21 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
       ...(game.config as object | undefined),
     });
 
-    const board = await db
-      .select({ id: mascots.id })
-      .from(mascots)
-      .where(and(eq(mascots.gameId, gameId), eq(mascots.isAvailable, true)))
-      .orderBy(asc(mascots.id))
-      .limit(8);
+    // Ротация: если доступных игрушек больше toysPerRound — случайная выборка
+    // на каждый раунд (шанс угадать выше, состав «свежее»).
+    const available = await db
+      .select({ id: toys.id })
+      .from(toys)
+      .where(and(eq(toys.gameId, gameId), eq(toys.isAvailable, true)));
+    const take = Math.min(config.toysPerRound, available.length);
+    const board = available
+      .slice()
+      .sort(() => Math.random() - 0.5)
+      .slice(0, take);
     if (board.length < 2) {
-      throw new Error(`game ${gameId} needs ≥2 available mascots, has ${board.length}`);
+      throw new Error(`game ${gameId} needs ≥2 available toys, has ${available.length}`);
     }
+    board.sort((a, b) => a.id - b.id); // стабильный порядок колонок по id
 
     const created = await db
       .insert(rounds)
@@ -128,8 +136,8 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
     const roundId = created[0]?.id ?? 0;
 
     await db
-      .insert(roundMascots)
-      .values(board.map((m, i) => ({ roundId, mascotId: m.id, orderNumber: i + 1 })));
+      .insert(roundToys)
+      .values(board.map((m, i) => ({ roundId, toyId: m.id, orderNumber: i + 1 })));
 
     log.info(`round ${roundId} started for ${game.slug}`);
     await publish({ type: "board", gameId, round: await roundDto(roundId) });
@@ -139,9 +147,9 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
 
   async function roundIteration(roundId: number, iterationIndex: number): Promise<void> {
     const rmRows = await db
-      .select({ id: roundMascots.id, mascotId: roundMascots.mascotId, points: roundMascots.points })
-      .from(roundMascots)
-      .where(eq(roundMascots.roundId, roundId));
+      .select({ id: roundToys.id, toyId: roundToys.toyId, points: roundToys.points })
+      .from(roundToys)
+      .where(eq(roundToys.roundId, roundId));
     const config = await roundConfigOf(roundId);
 
     const deltas = rmRows.map((rm) => {
@@ -149,18 +157,18 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
       if (Math.random() < 0.15) {
         delta += randInt(0, config.maxStepPerIteration);
       }
-      return { mascotId: rm.mascotId, delta };
+      return { toyId: rm.toyId, delta };
     });
 
     const next = applyPointsDelta(
-      rmRows.map((rm) => ({ mascotId: rm.mascotId, points: rm.points, orderNumber: 0 })),
+      rmRows.map((rm) => ({ toyId: rm.toyId, points: rm.points, orderNumber: 0 })),
       deltas,
     );
     for (let i = 0; i < next.length; i++) {
       const rmId = rmRows[i]?.id;
       const m = next[i];
       if (rmId !== undefined && m !== undefined) {
-        await db.update(roundMascots).set({ points: m.points }).where(eq(roundMascots.id, rmId));
+        await db.update(roundToys).set({ points: m.points }).where(eq(roundToys.id, rmId));
       }
     }
     await db
@@ -176,7 +184,7 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
     await publish({ type: "board", gameId: dto.gameId, round: dto });
   }
 
-  async function roundFinalize(roundId: number): Promise<{ winnerMascotId: number | null }> {
+  async function roundFinalize(roundId: number): Promise<{ winnerToyId: number | null }> {
     const log = Context.current().log;
     const roundRows = await db.select().from(rounds).where(eq(rounds.id, roundId)).limit(1);
     const round = roundRows[0];
@@ -187,30 +195,33 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
       // Повторный вызов (ретрай активности / раунд уже закрыт force-finish):
       // деньги разведены, повторное начисление недопустимо.
       log.warn(`round ${roundId} already finished — skip finalize`);
-      return { winnerMascotId: null };
+      return { winnerToyId: null };
     }
     const config = RoundConfigSchema.parse(round.config);
     const gameId = round.gameId;
 
     const rmRows = await db
       .select({
-        rmId: roundMascots.id,
-        mascotId: roundMascots.mascotId,
-        points: roundMascots.points,
-        orderNumber: roundMascots.orderNumber,
+        rmId: roundToys.id,
+        toyId: roundToys.toyId,
+        points: roundToys.points,
+        orderNumber: roundToys.orderNumber,
       })
-      .from(roundMascots)
-      .where(eq(roundMascots.roundId, roundId));
+      .from(roundToys)
+      .where(eq(roundToys.roundId, roundId));
 
-    const winnerMascotId = pickWinner(
-      rmRows.map((r) => ({ mascotId: r.mascotId, points: r.points, orderNumber: r.orderNumber })),
+    // Победители: один или тройка лидеров (подиум) — по режиму варианта.
+    const winners = pickWinners(
+      rmRows.map((r) => ({ toyId: r.toyId, points: r.points, orderNumber: r.orderNumber })),
+      config.winnerMode === "podium3" ? 3 : 1,
     );
+    const winnerToyId = winners[0] ?? null;
 
     const choiceRows = await db
       .select({
         id: choices.id,
         customerId: choices.customerId,
-        mascotId: choices.mascotId,
+        toyId: choices.toyId,
         amount: choices.amount,
         isBot: customers.isBot,
       })
@@ -220,19 +231,22 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
     const choiceInputs = choiceRows.map((c) => ({
       choiceId: c.id,
       customerId: c.customerId,
-      mascotId: Number(c.mascotId),
+      toyId: Number(c.toyId),
       amount: Number(c.amount),
     }));
     const botOwners = new Set(choiceRows.filter((c) => c.isBot).map((c) => c.id));
 
-    const { awards, fund, platformShare } = computeAwards(choiceInputs, winnerMascotId ?? -1, config.rtpBps);
+    const { awards, fund, platformShare } =
+      config.winnerMode === "podium3"
+        ? computeAwardsPodium(choiceInputs, winners, config.rtpBps)
+        : computeAwards(choiceInputs, winnerToyId ?? -1, config.rtpBps);
 
     await inTransaction(db, async (tx) => {
       for (const rm of rmRows) {
         await tx
-          .update(roundMascots)
-          .set({ isWin: rm.mascotId === winnerMascotId })
-          .where(eq(roundMascots.id, rm.rmId));
+          .update(roundToys)
+          .set({ isWin: winners.includes(rm.toyId) })
+          .where(eq(roundToys.id, rm.rmId));
       }
       for (const a of awards) {
         await tx
@@ -296,9 +310,9 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
     }
 
     const dto = await roundDto(roundId);
-    await publish({ type: "round-ended", gameId, round: dto, winnerMascotId });
-    log.info(`round ${roundId} finished: winner=${winnerMascotId}, fund=${fund}`);
-    return { winnerMascotId };
+    await publish({ type: "round-ended", gameId, round: dto, winnerToyId });
+    log.info(`round ${roundId} finished: winner=${winnerToyId}, fund=${fund}`);
+    return { winnerToyId };
   }
 
   async function roundConfigOf(roundId: number): Promise<RoundConfig> {
@@ -472,13 +486,13 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
 
     const rmRows = await db
       .select({
-        rmId: roundMascots.id,
-        mascotId: roundMascots.mascotId,
-        totalChoice: roundMascots.totalChoice,
-        usersCount: roundMascots.usersCount,
+        rmId: roundToys.id,
+        toyId: roundToys.toyId,
+        totalChoice: roundToys.totalChoice,
+        usersCount: roundToys.usersCount,
       })
-      .from(roundMascots)
-      .where(eq(roundMascots.roundId, roundId));
+      .from(roundToys)
+      .where(eq(roundToys.roundId, roundId));
     if (rmRows.length === 0) {
       return { placed: 0 };
     }
@@ -516,14 +530,14 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
           customerId: bot.id,
           gameId: round.gameId,
           roundId,
-          mascotId: rm.mascotId,
+          toyId: rm.toyId,
           amount,
           idempotencyKey: crypto.randomUUID(),
         });
         await tx
-          .update(roundMascots)
+          .update(roundToys)
           .set({ totalChoice: cur.total + amount, usersCount: cur.users + 1 })
-          .where(eq(roundMascots.id, rm.rmId));
+          .where(eq(roundToys.id, rm.rmId));
       });
       placed++;
     }

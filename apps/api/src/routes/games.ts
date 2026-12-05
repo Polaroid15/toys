@@ -1,6 +1,7 @@
-import type { GameDto, RoundDto } from "@toys/shared";
+import { LobbyMode, RoundConfigSchema, type GameDto, type RoundDto } from "@toys/shared";
+import { DEFAULT_ROUND_CONFIG } from "@toys/shared";
 import type { Db } from "@toys/store";
-import { buildRoundDto, games, mascots, roundMascots, rounds } from "@toys/store";
+import { buildRoundDto, games, toys, roundToys, rounds } from "@toys/store";
 import { and, asc, desc, eq, ne } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -8,16 +9,25 @@ import { requireAuth } from "../auth.js";
 import { getCcu } from "../ccu.js";
 import { makeChoice } from "../choices.js";
 
+/** Бейдж лобби по конфигу варианта: ротация → easy, подиум → norm, классика → rich. */
+function lobbyModeOf(config: unknown): GameDto["mode"] {
+  const cfg = RoundConfigSchema.parse({ ...DEFAULT_ROUND_CONFIG, ...(config ?? {}) });
+  if (cfg.winnerMode === "podium3") {
+    return "norm";
+  }
+  return cfg.toysPerRound <= 6 ? "easy" : "rich";
+}
+
 export function registerGameRoutes(app: FastifyInstance, db: Db): void {
   app.get("/games", async (): Promise<{ games: GameDto[] }> => {
     const rows = await db.select().from(games).where(eq(games.isActive, true));
     const previewByGame = new Map<string, string[]>();
     for (const g of rows) {
       const m = await db
-        .select({ imageUrl: mascots.imageUrl })
-        .from(mascots)
-        .where(and(eq(mascots.gameId, g.id), eq(mascots.isAvailable, true)))
-        .orderBy(asc(mascots.id))
+        .select({ imageUrl: toys.imageUrl })
+        .from(toys)
+        .where(and(eq(toys.gameId, g.id), eq(toys.isAvailable, true)))
+        .orderBy(asc(toys.id))
         .limit(5);
       previewByGame.set(g.id, m.map((x) => x.imageUrl));
     }
@@ -29,8 +39,9 @@ export function registerGameRoutes(app: FastifyInstance, db: Db): void {
         isActive: g.isActive,
         theme: (g.theme as GameDto["theme"]) ?? null,
         previewImage: g.previewImage ?? `/content/variants/${g.slug}/preview.svg`,
-        previewMascots: previewByGame.get(g.id) ?? [],
+        previewToys: previewByGame.get(g.id) ?? [],
         ccu: getCcu(g.slug),
+        mode: lobbyModeOf(g.config),
       })),
     };
   });
@@ -86,10 +97,10 @@ export function registerGameRoutes(app: FastifyInstance, db: Db): void {
         return reply.code(404).send({ code: "not_found", message: "game not found" }) as never;
       }
       const rows = await db
-        .select({ title: mascots.title, imageUrl: mascots.imageUrl })
+        .select({ title: toys.title, imageUrl: toys.imageUrl })
         .from(rounds)
-        .innerJoin(roundMascots, and(eq(roundMascots.roundId, rounds.id), eq(roundMascots.isWin, true)))
-        .innerJoin(mascots, eq(mascots.id, roundMascots.mascotId))
+        .innerJoin(roundToys, and(eq(roundToys.roundId, rounds.id), eq(roundToys.isWin, true)))
+        .innerJoin(toys, eq(toys.id, roundToys.toyId))
         .where(and(eq(rounds.gameId, game[0].id), eq(rounds.state, "finished")))
         .orderBy(desc(rounds.id))
         .limit(1);
@@ -99,7 +110,7 @@ export function registerGameRoutes(app: FastifyInstance, db: Db): void {
 
   const ChoiceBody = z.object({
     roundId: z.number().int().positive(),
-    mascotId: z.number().int().positive(),
+    toyId: z.number().int().positive(),
     amount: z.number().int().positive(),
     idempotencyKey: z.string().uuid(),
   });

@@ -31,7 +31,7 @@ const app = Fastify({
 
 const { db, pool } = createDb(env.DATABASE_URL);
 
-// Контент (SVG-маскоты вариантов): <repo>/content
+// Контент (SVG-игрушки вариантов): <repo>/content
 const contentDir = resolveContentDir();
 if (existsSync(contentDir)) {
   await app.register(fastifyStatic, {

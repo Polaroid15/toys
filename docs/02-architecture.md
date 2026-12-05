@@ -97,20 +97,20 @@ LedgerEntry(id bigserial, customer_id, amount bigint, balance_after bigint,
             kind varchar,                                       -- Choice, Award, Purchase, Gift, Admin
             source_type, source_id, created_at)
 
--- игра: вариант («борда») = набор маскотов + своя конфигурация и тема
+-- игра: вариант («борда») = набор игрушек + своя конфигурация и тема
 Game(id, slug unique, title, is_active, theme jsonb,
      config jsonb)          -- min_bet, max_bet, rtp_bps, iterations_count, timing,
                             -- points_rule {participation, win_per_award},
                             -- leaderboard_min_points (глобальный дефолт: 200)
-Mascot(id, game_id fk, title, ticket, image_id, is_available)
+Toy(id, game_id fk, title, ticket, image_id, is_available)
 BotSettings(game_id unique, enabled, bots_count, bet_min, bet_max,
             win_bias_bps,     -- вероятность, с которой бот «угадывает» победителя
             activity_window jsonb)
 Round(id bigserial, game_id, state varchar,                     -- Choosing, Running, Finished
       choice_end_time, result_iterations_count, started_at, finished_at,
       workflow_id varchar)                                      -- связь с Temporal
-RoundMascot(round_id, mascot_id, order_number, points, total_bet, users_count, is_win)
-Choice(id bigserial, customer_id, round_id, mascot_id, amount bigint, award_amount bigint,
+RoundToy(round_id, toy_id, order_number, points, total_bet, users_count, is_win)
+Choice(id bigserial, customer_id, round_id, toy_id, amount bigint, award_amount bigint,
     is_win, idempotency_key unique, created_at)
 
 -- очки для лидерборда (append-only; лидерборд = SUM по всем вариантам)
@@ -136,7 +136,7 @@ FeatureFlag(code pk, is_enabled bool, required_event_code varchar null, payload 
    проверкой `balance >= 0`. Из activity выплаты идут через ту же функцию.
 2. Прогноз идемпотентна по `idempotency_key` (клиент генерирует UUID на действие).
 3. Суммы и шансы считаются на сервере (`game-core`); клиент присылает только
-   «на какого маскота» и `idempotency_key`.
+   «на какую игрушку» и `idempotency_key`.
 4. Только целые минорные единицы (`bigint` в TS, `bigint`/`numeric` в PG).
    Никаких float.
 
@@ -188,17 +188,17 @@ FeatureFlag(code pk, is_enabled bool, required_event_code varchar null, payload 
 ## Варианты игры («борды»)
 
 Вариант = `Game`: фрукты, мультяшные зверушки, геометрические фигуры,
-логотипы AI-компаний и т.д. Одна механика — разные наборы маскотов, темы
+логотипы AI-компаний и т.д. Одна механика — разные наборы игрушек, темы
 и настройки.
 
-- **Лобби** — первый экран игры: карточки активных вариантов (тема, маскоты,
+- **Лобби** — первый экран игры: карточки активных вариантов (тема, игрушки,
   онлайн в варианте). Игрок свободно переключается; баланс общий.
 - **Изоляция:** раунды, лидерборды (опционально: общий или per-вариант),
   статистика — все ведутся по `game_id`. `RoundWorkflow` получает `gameId`
   при старте и всю конфигурацию читает из снапшота (детерминизм!).
 - **Конфигурация варианта** (`Game.config`): лимиты прогнозов, RTP (в bps),
   число итераций, длительность фаз, включённость ботов.
-- **Контент-пак варианта** — `content/variants/<slug>/`: картинки маскотов
+- **Контент-пак варианта** — `content/variants/<slug>/`: картинки игрушек
   (WebP/AVIF), палитра, звуки. Создание нового варианта = контент + запись
   в БД через админку, без кода.
 - **Боты-наполнители** (`BotSettings` per вариант): чтобы раунды не выглядели
@@ -234,7 +234,7 @@ initData → whitelist `ADMIN_TELEGRAM_IDS` → JWT с admin-claim. Открыв
 - _Аудитория:_ DAU/WAU/MAU, retention D1/D7/D30 по когортам, новые vs вернувшиеся,
   длительность сессий, CCU по часам (тепловая карта).
 - _Игра:_ раунды/день, прогнозы на раунд, средний размер прогнозы, распределение
-  выбора по маскотам (популярность), win-rate по маскотам (дрейф честности),
+  выбора по игрушкам (популярность), win-rate по игрушкам (дрейф честности),
   фактический house edge vs конфиг (GGR), крупнейшие призи.
 - _Экономика:_ обороты ledger по kind, суммарный баланс игроков (float),
   покупки Stars (кол-во/выручка), конверсия в платящих, ARPU/ARPPU,

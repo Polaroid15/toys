@@ -14,8 +14,8 @@
   let round = $state<RoundDto | null>(null);
   let confetti = $state<{ left: string; color: string; delay: string }[]>([]);
   let balance = $state(0);
-  /** Модалка прогноза: открытая колонна (маскот). null — закрыта. */
-  let chooserMascotId: number | null = $state(null);
+  /** Модалка прогноза: открытая колонна (игрушка). null — закрыта. */
+  let chooserToyId: number | null = $state(null);
   let choiceAmount = $state(50);
   let placing = $state(false);
   let offline = $state(false);
@@ -34,19 +34,30 @@
   const progress = $derived(
     round && round.state === "running" ? Math.min(100, (round.currentIteration / round.iterationsCount) * 100) : 0,
   );
-  const maxPoints = $derived(round ? Math.max(...round.mascots.map((m) => m.points), 1) : 1);
-  // модалка прогноза: текущий маскот + блокировка кнопки с явной причиной
-  const chooserMascot = $derived(round?.mascots.find((m) => m.id === chooserMascotId) ?? null);
+  const maxPoints = $derived(round ? Math.max(...round.toys.map((m) => m.points), 1) : 1);
+  // честное описание режима: шанс угадать ↔ размер приза (без азартной лексики)
+  const modeHint = $derived.by(() => {
+    if (!round) return "";
+    if (round.config.winnerMode === "podium3") {
+      return "Приз у трёх лидеров гонки — угадать легче, приз делится между ними";
+    }
+    const n = round.toys.length;
+    return n >= 8
+      ? "8 игрушек в гонке — угадать труднее, зато приз крупнее"
+      : `${n} игрушек в гонке — угадать проще, приз скромнее`;
+  });
+  // модалка прогноза: текущая игрушка + блокировка кнопки с явной причиной
+  const chooserToy = $derived(round?.toys.find((m) => m.id === chooserToyId) ?? null);
   const betBlocked = $derived(
     placing || !choosingOpen || choiceAmount < (round?.config.minChoice ?? 1) || choiceAmount > balance,
   );
 
-  // масштаб юнитов: чем больше маскотов, тем компактнее аватар (отступы равные)
+  // масштаб юнитов: чем больше игрушек, тем компактнее аватар (отступы равные)
   const avatarPx = $derived(
-    round ? (round.mascots.length <= 6 ? 48 : round.mascots.length <= 8 ? 40 : 32) : 48,
+    round ? (round.toys.length <= 6 ? 48 : round.toys.length <= 8 ? 40 : 32) : 48,
   );
 
-  // имя маскота: hover (title) + долгий тап/клик (мобилка) — docs/05
+  // имя игрушки: hover (title) + долгий тап/клик (мобилка) — docs/05
   let pressTimer: ReturnType<typeof setTimeout> | null = $state(null);
   let tipTitle = $state("");
 
@@ -62,7 +73,7 @@
     pressTimer = null;
   }
 
-  const MASCOT_COLORS = ["#2fa8b5", "#ff8a5c", "#ffc24b", "#b8a7e2", "#7ac796", "#f2a0b5", "#5cc8f7", "#f56d3d"];
+  const TOY_COLORS = ["#2fa8b5", "#ff8a5c", "#ffc24b", "#b8a7e2", "#7ac796", "#f2a0b5", "#5cc8f7", "#f56d3d"];
 
   function spawnConfetti() {
     const colors = ["#2fa8b5", "#ff8a5c", "#ffc24b", "#b8a7e2", "#7ac796", "#f2a0b5"];
@@ -109,28 +120,42 @@
         offline = false;
       } else if (event.type === "round-ended" && event.round.gameSlug === slug) {
         round = event.round;
-        const winner = event.round.mascots.find((m) => m.id === event.winnerMascotId);
+        const podium = event.round.toys.filter((m) => m.isWin === true);
+        const winner = event.round.toys.find((m) => m.id === event.winnerToyId);
         if (winner) {
-          lastWinner = { title: winner.title, imageUrl: winner.imageUrl };
-          lastWinBanner = { title: `Победил: ${winner.title}`, subtitle: "Новый раунд вот-вот начнётся" };
+          // подиум: плашка помнит всех лидеров, в UI — первый и «+2»
+          lastWinner = {
+            title: podium.length > 1 ? `${winner.title} +${podium.length - 1}` : winner.title,
+            imageUrl: winner.imageUrl,
+          };
+          lastWinBanner = {
+            title:
+              podium.length > 1
+                ? `В тройке лидеров: ${podium.map((m) => m.title).join(", ")}`
+                : `Победил: ${winner.title}`,
+            subtitle: "Новый раунд вот-вот начнётся",
+          };
           setTimeout(() => (lastWinBanner = null), 4000);
         }
-        const myWin = event.round.mascots.find(
+        const myWin = event.round.toys.find(
           (m) => myChoiceAmounts[m.id] !== undefined && m.isWin === true,
         );
         if (myWin) {
           spawnConfetti();
           lastWinBanner = {
-            title: `Твой ${myWin.title} победил!`,
+            title:
+              podium.length > 1
+                ? `Твоя ${myWin.title} в тройке лидеров!`
+                : `Твоя ${myWin.title} победила!`,
             subtitle: "Приз начислен — новый раунд вот-вот начнётся",
           };
         }
         const myLost = myWin
           ? null
-          : event.round.mascots.find((m) => myChoiceAmounts[m.id] !== undefined);
+          : event.round.toys.find((m) => myChoiceAmounts[m.id] !== undefined);
         secondChanceRoundId = myLost && !myWin ? event.round.roundId : null;
         myChoiceAmounts = {};
-        chooserMascotId = null; // раунд закрыт — модалка прогноза больше не нужна
+        chooserToyId = null; // раунд закрыт — модалка прогноза больше не нужна
       } else if (event.type === "balance") {
         balance = event.balance;
       }
@@ -183,7 +208,7 @@
     }
   }
 
-  async function submitBet(mascotId: number) {
+  async function submitBet(toyId: number) {
     if (!round || placing) {
       return;
     }
@@ -192,21 +217,21 @@
     try {
       const res = await makeChoice(slug, {
         roundId: round.roundId,
-        mascotId,
+        toyId,
         amount: choiceAmount,
         idempotencyKey: crypto.randomUUID(),
       });
       balance = res.balance;
-      // топ-ап: сумма накапливается на выбранном маскоте
-      myChoiceAmounts[mascotId] = (myChoiceAmounts[mascotId] ?? 0) + choiceAmount;
-      chooserMascotId = null; // ставка размещена — модалка закрылась
+      // топ-ап: сумма накапливается на выбранной игрушке
+      myChoiceAmounts[toyId] = (myChoiceAmounts[toyId] ?? 0) + choiceAmount;
+      chooserToyId = null; // ставка размещена — модалка закрылась
     } catch (err) {
       if (err instanceof ApiError && err.code === "insufficient_funds") {
         lastWinBanner = { title: "Не хватает звёзд", subtitle: "Пополнение звёзд появится в магазине (soon)" };
         setTimeout(() => (lastWinBanner = null), 3000);
-      } else if (err instanceof ApiError && err.code === "choice_mascot_locked") {
+      } else if (err instanceof ApiError && err.code === "choice_toy_locked") {
         // клиент не знал о прошлой ставке (например, после перезагрузки страницы)
-        lastWinBanner = { title: "Один маскот на раунд", subtitle: err.message };
+        lastWinBanner = { title: "Одна игрушка на раунд", subtitle: err.message };
         setTimeout(() => (lastWinBanner = null), 3500);
       }
     } finally {
@@ -285,6 +310,8 @@
       >{secondsLeft}</span>
       {/if}
     </div>
+    <!-- честное описание шансов: связь «угадать легче/труднее ↔ приз скромнее/крупнее» -->
+    <div class="mb-2 text-xs leading-snug text-text-dim">{modeHint}</div>
     <div class="h-1.5 overflow-hidden rounded-full bg-surface-raised">
       <div
         class="h-full rounded-full bg-brand transition-all duration-700"
@@ -298,7 +325,7 @@
       <!-- жёсткий тёмный + обводка: плашка белая, а text-text тема может перекрасить в светлый -->
       <span class="txt-stroke font-bold text-[#17323a]">Призовой фонд</span>
       <span class="font-extrabold text-brand">
-        {round.mascots.reduce((s, m) => s + m.totalChoice, 0)} звёзд
+        {round.toys.reduce((s, m) => s + m.totalChoice, 0)} звёзд
       </span>
     </div>
     <div class="mb-3 flex items-center justify-between rounded-full bg-surface-raised px-4 py-1.5 text-xs">
@@ -313,31 +340,31 @@
       {/if}
     </div>
     <div class="flex h-[380px] items-stretch gap-1.5">
-      {#each round.mascots as mascot, idx (mascot.id)}
-        {@const fillPct = Math.max(8, (mascot.points / maxPoints) * 92)}
-        {@const color = MASCOT_COLORS[idx % MASCOT_COLORS.length]}
-        {@const isMine = myChoiceAmounts[mascot.id] !== undefined}
-        {@const isLeader = mascot.points === maxPoints && mascot.points > 0}
+      {#each round.toys as toy, idx (toy.id)}
+        {@const fillPct = Math.max(8, (toy.points / maxPoints) * 92)}
+        {@const color = TOY_COLORS[idx % TOY_COLORS.length]}
+        {@const isMine = myChoiceAmounts[toy.id] !== undefined}
+        {@const isLeader = toy.points === maxPoints && toy.points > 0}
         <div
           class="relative flex h-full flex-1 flex-col justify-end"
-          title={mascot.title}
+          title={toy.title}
           role="button"
           tabindex="-1"
-          onpointerdown={() => startPress(mascot.title)}
+          onpointerdown={() => startPress(toy.title)}
           onpointerup={cancelPress}
           onpointerleave={cancelPress}
           onclick={() => {
             cancelPress();
             if (!choosingOpen) return;
-            // правило «один маскот на раунд»: клик по другому маскоту — подсказка, не модалка
-            const chosenElsewhere = Object.keys(myChoiceAmounts).find((id) => Number(id) !== mascot.id);
+            // правило «одна игрушка на раунд»: клик по другой игрушке — подсказка, не модалка
+            const chosenElsewhere = Object.keys(myChoiceAmounts).find((id) => Number(id) !== toy.id);
             if (chosenElsewhere !== undefined) {
-              const locked = round?.mascots.find((m) => m.id === Number(chosenElsewhere));
+              const locked = round?.toys.find((m) => m.id === Number(chosenElsewhere));
               tipTitle = `Ты уже поддержал «${locked?.title ?? "другого"}» в этом раунде`;
               setTimeout(() => (tipTitle = ""), 2200);
               return;
             }
-            chooserMascotId = mascot.id; // окно выбора открыто — модалка прогноза
+            chooserToyId = toy.id; // окно выбора открыто — модалка прогноза
           }}
         >
           <!-- колонна: растёт с очками -->
@@ -357,20 +384,20 @@
                 <!-- жёсткие тёмные цвета (не тема): трек всегда светлый, бейдж должен быть читаем -->
                 <span class="mb-0.5 flex flex-col items-center rounded-xl border-2 border-[#17323a] bg-white px-1.5 py-0.5 text-[9px] font-bold leading-tight text-[#17323a] shadow-sm">
                   <span>твой</span>
-                  <span>{myChoiceAmounts[mascot.id]}</span>
+                  <span>{myChoiceAmounts[toy.id]}</span>
                 </span>
               {/if}
               <div
                 class="relative flex items-center justify-center rounded-full border-[3px] bg-white shadow-card transition-all"
                 style="border-color: {color}; width: {avatarPx}px; height: {avatarPx}px"
               >
-                <img src={mascot.imageUrl} alt={mascot.title} class="h-[76%] w-[76%] object-contain" />
+                <img src={toy.imageUrl} alt={toy.title} class="h-[76%] w-[76%] object-contain" />
                 {#if isLeader}
                   <span class="pop-in absolute -top-3 rounded-full bg-sunny px-1.5 py-0.5 text-[9px] font-bold text-text">лидер</span>
                 {/if}
               </div>
               <span class="txt-stroke-sm mt-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white" style="background: {color}">
-                {mascot.points}
+                {toy.points}
               </span>
             </div>
           </div>
@@ -381,7 +408,7 @@
 
   {#if round.state === "running"}
     <div class="mt-2 rounded-2xl bg-brand/10 p-2 text-center text-xs font-medium text-brand">
-      Гонка очков — маскоты поднимаются к финишу!
+      Гонка очков — игрушки поднимаются к финишу!
     </div>
   {/if}
 
@@ -389,7 +416,7 @@
   <div class="mb-2 rounded-xl bg-surface-raised px-3 py-1.5 text-center text-xs text-text">{tipTitle}</div>
 {/if}
 
-  {#if chooserMascot}
+  {#if chooserToy}
     <!-- Модалка прогноза: открылась по клику на колонну -->
     <div
       class="fixed inset-0 z-50 flex items-end justify-center bg-black/40"
@@ -397,25 +424,25 @@
       aria-modal="true"
       aria-label="Прогноз"
       onclick={(e) => {
-        if (e.target === e.currentTarget) chooserMascotId = null;
+        if (e.target === e.currentTarget) chooserToyId = null;
       }}
       onkeydown={(e) => {
-        if (e.key === "Escape") chooserMascotId = null;
+        if (e.key === "Escape") chooserToyId = null;
       }}
     >
       <div class="w-full rounded-t-3xl border-t border-white bg-surface p-5 pb-7 shadow-card pop-in sm:max-w-md">
         <div class="mb-4 flex items-center gap-3">
           <img
-            src={chooserMascot.imageUrl}
+            src={chooserToy.imageUrl}
             alt=""
             class="h-12 w-12 rounded-full border-2 border-white bg-white object-contain shadow-sm"
           />
           <div class="flex-1">
-            <div class="text-base font-bold leading-tight">Поддержать {chooserMascot.title}</div>
+            <div class="text-base font-bold leading-tight">Поддержать {chooserToy.title}</div>
             <div class="text-xs text-text-dim">
               Окно выбора: {secondsLeft} сек · баланс {balance} звёзд
-              {#if myChoiceAmounts[chooserMascot.id] !== undefined}
-                · уже поддержано: {myChoiceAmounts[chooserMascot.id]}
+              {#if myChoiceAmounts[chooserToy.id] !== undefined}
+                · уже поддержано: {myChoiceAmounts[chooserToy.id]}
               {/if}
             </div>
           </div>
@@ -444,7 +471,7 @@
           disabled={betBlocked}
           class="w-full rounded-full bg-brand py-3 text-sm font-semibold text-bg transition-colors
             {betBlocked ? 'opacity-40' : 'active:bg-brand-strong shadow-cta'}"
-          onclick={() => submitBet(chooserMascot.id)}
+          onclick={() => submitBet(chooserToy.id)}
         >
           {placing
             ? "Секунду…"
@@ -454,14 +481,14 @@
                 ? `Минимум ${round.config.minChoice} звёзд`
                 : choiceAmount > balance
                   ? `Не хватает звёзд — баланс ${balance}`
-                  : myChoiceAmounts[chooserMascot.id] !== undefined
+                  : myChoiceAmounts[chooserToy.id] !== undefined
                     ? `Добавить ещё: ${choiceAmount} звёзд`
                     : `Поддержать: ${choiceAmount} звёзд`}
         </button>
         <button
           type="button"
           class="mt-1 w-full rounded-full py-2 text-sm text-text-dim"
-          onclick={() => (chooserMascotId = null)}
+          onclick={() => (chooserToyId = null)}
         >
           Отмена
         </button>

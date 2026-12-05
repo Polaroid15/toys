@@ -53,7 +53,7 @@ describe("roundWorkflow (time-skipping)", () => {
       },
       roundFinalize: async (roundId: number) => {
         calls.push(`finalize:${roundId}`);
-        return { winnerMascotId: 2 };
+        return { winnerToyId: 2 };
       },
     };
 
@@ -72,7 +72,7 @@ describe("roundWorkflow (time-skipping)", () => {
       }),
     );
 
-    expect(result.winnerMascotId).toBe(2);
+    expect(result.winnerToyId).toBe(2);
     expect(calls).toEqual([
       "init:fruits",
       "wave:42:1",

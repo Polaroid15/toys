@@ -1,14 +1,16 @@
--- Seed Этапа 1: три варианта × 8 маскотов (контент: content/variants/*)
+-- Seed Этапа 1: три варианта × 8 игрушек (контент: content/variants/*)
 -- Применение: docker compose exec -T postgres psql -U toys -d toys < deploy/seed.sql
 
+-- Режимы: fruits — классика (8, один победитель), animals — ротация (5, один),
+-- shapes — подиум (8, приз у тройки). Меняется в админке без деплоя.
 INSERT INTO game (id, slug, title, is_active, config)
 VALUES
-  ('fruits',  'fruits',  'Фрукты',  true, '{}'),
-  ('animals', 'animals', 'Зверушки', true, '{}'),
-  ('shapes',  'shapes',  'Фигуры',  true, '{}')
+  ('fruits',  'fruits',  'Фрукты',  true, '{"toysPerRound":8,"winnerMode":"single"}'),
+  ('animals', 'animals', 'Зверушки', true, '{"toysPerRound":5,"winnerMode":"single"}'),
+  ('shapes',  'shapes',  'Фигуры',  true, '{"toysPerRound":8,"winnerMode":"podium3"}')
 ON CONFLICT (slug) DO NOTHING;
 
-INSERT INTO mascot (game_id, title, image_url)
+INSERT INTO toy (game_id, title, image_url)
 SELECT g.id, t.title, t.image_url
 FROM (VALUES
   ('fruits', 'Яблоко',   '/content/variants/fruits/1.svg'),
@@ -38,7 +40,7 @@ FROM (VALUES
 ) AS t(game_slug, title, image_url)
 JOIN game g ON g.slug = t.game_slug
 WHERE NOT EXISTS (
-  SELECT 1 FROM mascot m WHERE m.game_id = g.id AND m.image_url = t.image_url
+  SELECT 1 FROM toy m WHERE m.game_id = g.id AND m.image_url = t.image_url
 );
 
 -- Этап 2: сезонный ивент «Новый год 2027» + флаг подарка
@@ -62,10 +64,10 @@ ON CONFLICT (code) DO NOTHING;
 
 -- 3.5/Э5: вариант «Нейронки» (контент: content/variants/neuralogo/*)
 INSERT INTO game (id, slug, title, is_active, config, preview_image)
-VALUES ('neuralogo', 'neuralogo', 'Нейронки', true, '{}', '/content/variants/neuralogo/preview.svg')
+VALUES ('neuralogo', 'neuralogo', 'Нейронки', true, '{"toysPerRound":5,"winnerMode":"single"}', '/content/variants/neuralogo/preview.svg')
 ON CONFLICT (slug) DO NOTHING;
 
-INSERT INTO mascot (game_id, title, image_url)
+INSERT INTO toy (game_id, title, image_url)
 SELECT 'neuralogo', t.title, t.image_url
 FROM (VALUES
   ('Узел', '/content/variants/neuralogo/1.svg'),
@@ -77,7 +79,7 @@ FROM (VALUES
   ('Измерение', '/content/variants/neuralogo/7.svg'),
   ('Ядро', '/content/variants/neuralogo/8.svg')
 ) AS t(title, image_url)
-WHERE NOT EXISTS (SELECT 1 FROM mascot m WHERE m.game_id = 'neuralogo' AND m.image_url = t.image_url);
+WHERE NOT EXISTS (SELECT 1 FROM toy m WHERE m.game_id = 'neuralogo' AND m.image_url = t.image_url);
 
 -- Э5: ивент «8 марта 2027» (01.03–10.03) — календарь, включится сам
 INSERT INTO seasonal_event (id, code, title, starts_at, ends_at, theme, is_enabled)

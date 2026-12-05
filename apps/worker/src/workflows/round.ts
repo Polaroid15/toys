@@ -12,7 +12,7 @@ const act = proxyActivities<typeof activities>({
  */
 export async function roundWorkflow(
   gameId: string,
-): Promise<{ winnerMascotId: number | null; pauseMs: number }> {
+): Promise<{ winnerToyId: number | null; pauseMs: number }> {
   const snapshot = await act.roundInit(gameId);
 
   // Окно выбора разбито на волны ботов (docs/04, 3.3) — раунды выглядят живыми
@@ -27,6 +27,6 @@ export async function roundWorkflow(
     await act.roundIteration(snapshot.roundId, i);
   }
 
-  const { winnerMascotId } = await act.roundFinalize(snapshot.roundId);
-  return { winnerMascotId, pauseMs: snapshot.config.gapBetweenRoundsSec * 1000 };
+  const { winnerToyId } = await act.roundFinalize(snapshot.roundId);
+  return { winnerToyId, pauseMs: snapshot.config.gapBetweenRoundsSec * 1000 };
 }

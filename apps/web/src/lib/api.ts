@@ -137,7 +137,7 @@ export async function fetchLastWinner(slug: string): Promise<LastWinner | null> 
 
 export async function makeChoice(
   slug: string,
-  input: { roundId: number; mascotId: number; amount: number; idempotencyKey: string },
+  input: { roundId: number; toyId: number; amount: number; idempotencyKey: string },
 ): Promise<{ choiceId: number; balance: number; duplicate: boolean }> {
   return call(`/games/${slug}/choices`, { method: "POST", body: JSON.stringify(input) });
 }

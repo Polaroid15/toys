@@ -102,8 +102,8 @@ export const games = pgTable(
 );
 
 /** Маскоты варианта. */
-export const mascots = pgTable(
-  "mascot",
+export const toys = pgTable(
+  "toy",
   {
     id: bigserial("id", { mode: "number" }).primaryKey(),
     gameId: text("game_id")
@@ -114,7 +114,7 @@ export const mascots = pgTable(
     isAvailable: boolean("is_available").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("mascot_game_idx").on(t.gameId)],
+  (t) => [index("toy_game_idx").on(t.gameId)],
 );
 
 /** Раунды. config — снапшот на момент старта (детерминизм воркфлоу). */
@@ -140,24 +140,24 @@ export const rounds = pgTable(
   ],
 );
 
-/** Участники раунда — маскоты с накопленными очками и ставками. */
-export const roundMascots = pgTable(
-  "round_mascot",
+/** Участники раунда — игрушки с накопленными очками и ставками. */
+export const roundToys = pgTable(
+  "round_toy",
   {
     id: bigserial("id", { mode: "number" }).primaryKey(),
     roundId: bigint("round_id", { mode: "number" })
       .notNull()
       .references(() => rounds.id),
-    mascotId: bigint("mascot_id", { mode: "number" })
+    toyId: bigint("toy_id", { mode: "number" })
       .notNull()
-      .references(() => mascots.id),
+      .references(() => toys.id),
     orderNumber: integer("order_number").notNull(),
     points: integer("points").notNull().default(0),
     totalChoice: bigint("total_choice", { mode: "bigint" }).notNull().default(0n),
     usersCount: integer("users_count").notNull().default(0),
     isWin: boolean("is_win"),
   },
-  (t) => [index("round_mascot_round_idx").on(t.roundId)],
+  (t) => [index("round_toy_round_idx").on(t.roundId)],
 );
 
 /** Выбор игрока в раунде. Идемпотентность по idempotency_key (уникальный индекс). */
@@ -174,9 +174,9 @@ export const choices = pgTable(
     roundId: bigint("round_id", { mode: "number" })
       .notNull()
       .references(() => rounds.id),
-    mascotId: bigint("mascot_id", { mode: "number" })
+    toyId: bigint("toy_id", { mode: "number" })
       .notNull()
-      .references(() => mascots.id),
+      .references(() => toys.id),
     amount: bigint("amount", { mode: "bigint" }).notNull(),
     awardAmount: bigint("award_amount", { mode: "bigint" }),
     isWin: boolean("is_win"),

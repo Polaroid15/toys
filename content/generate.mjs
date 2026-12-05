@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Генератор SVG-маскотов (docs/05: «воздушный» стиль, без эмодзи).
+ * Генератор SVG-игрушек (docs/05: «воздушный» стиль, без эмодзи).
  * Запуск: node content/generate.mjs  → перезаписывает content/variants/*.
  * Палитра производна от бренда (Pantone 14-4812 Aqua Splash).
  */
@@ -144,7 +144,7 @@ for (const variant of VARIANTS) {
     writeFileSync(join(dir, `${i + 1}.svg`), svg(body, color));
   });
 
-  // Превью лобби: сетка первых 4 маскотов
+  // Превью лобби: сетка первых 4 игрушек
   const cells = variant.set
     .slice(0, 4)
     .map(([, body], i) => {
@@ -159,6 +159,6 @@ for (const variant of VARIANTS) {
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" fill="none"><rect width="140" height="140" rx="24" fill="#13262A"/>\n${cells}\n</svg>`,
   );
 
-  console.log(`✓ ${variant.slug}: ${variant.set.length} маскотов + preview`);
+  console.log(`✓ ${variant.slug}: ${variant.set.length} игрушек + preview`);
 }
 console.log("Готово.");

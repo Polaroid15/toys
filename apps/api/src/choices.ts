@@ -12,8 +12,8 @@ import {
   InsufficientFundsError,
   inTransaction,
   ledgerEntries,
-  mascots,
-  roundMascots,
+  toys,
+  roundToys,
   rounds,
   userBalances,
 } from "@toys/store";
@@ -23,7 +23,7 @@ import { env } from "./env.js";
 
 export type MakeChoiceInput = {
   roundId: number;
-  mascotId: number;
+  toyId: number;
   amount: number;
   idempotencyKey: string;
 };
@@ -62,7 +62,7 @@ export async function publishBalanceEvent(customerId: string, balance: number): 
 /**
  * Денежный путь выбора (docs/02, правила денег):
  *  1. идемпотентность по idempotency_key (повтор → 200 с существующим выбором);
- *  2. транзакция: debit + INSERT choice + инкремент тоталов маскота;
+ *  2. транзакция: debit + INSERT choice + инкремент тоталов игрушки;
  *  3. выбор только в окне выбора (state `choosing`) и в лимитах конфига.
  */
 export async function makeChoice(
@@ -126,49 +126,49 @@ export async function makeChoice(
       }
       const rmRows = await tx
         .select()
-        .from(roundMascots)
-        .where(and(eq(roundMascots.roundId, round.id), eq(roundMascots.mascotId, input.mascotId)))
+        .from(roundToys)
+        .where(and(eq(roundToys.roundId, round.id), eq(roundToys.toyId, input.toyId)))
         .for("update")
         .limit(1);
       const rm = rmRows[0];
       if (!rm) {
-        throw new ChoiceRejected(400, "bad_mascot", "маскот не участвует в раунде");
+        throw new ChoiceRejected(400, "bad_toy", "игрушка не участвует в раунде");
       }
 
-      // Правило «один маскот на раунд»: ставки на других маскотов блокируются,
+      // Правило «одна игрушка на раунд»: ставки на других игрушек блокируются,
       // докидывание выбранному — разрешено (usersCount ниже учтёт топ-ап).
       const myChosen = await tx
-        .select({ mascotId: choices.mascotId })
+        .select({ toyId: choices.toyId })
         .from(choices)
         .where(and(eq(choices.roundId, round.id), eq(choices.customerId, customerId)));
-      const otherMascot = myChosen.find((c) => Number(c.mascotId) !== input.mascotId);
-      if (otherMascot) {
+      const otherToy = myChosen.find((c) => Number(c.toyId) !== input.toyId);
+      if (otherToy) {
         const lockedTitle = (
           await tx
-            .select({ title: mascots.title })
-            .from(mascots)
-            .where(eq(mascots.id, otherMascot.mascotId))
+            .select({ title: toys.title })
+            .from(toys)
+            .where(eq(toys.id, otherToy.toyId))
             .limit(1)
         )[0]?.title;
         throw new ChoiceRejected(
           409,
-          "choice_mascot_locked",
-          `За раунд можно поддержать только одного маскота — ты выбрал «${lockedTitle ?? "другого"}»`,
+          "choice_toy_locked",
+          `За раунд можно поддержать только одну игрушку — ты выбрал «${lockedTitle ?? "другую"}»`,
         );
       }
 
       await debit(tx, customerId, input.amount, "Choice", {
         sourceType: "choice",
-        sourceId: { roundId: round.id, mascotId: input.mascotId, key: input.idempotencyKey },
+        sourceId: { roundId: round.id, toyId: input.toyId, key: input.idempotencyKey },
       });
 
-      const alreadyChosenThisMascot = await tx
+      const alreadyChosenThisToy = await tx
         .select({ id: choices.id })
         .from(choices)
         .where(
           and(
             eq(choices.roundId, round.id),
-            eq(choices.mascotId, input.mascotId),
+            eq(choices.toyId, input.toyId),
             eq(choices.customerId, customerId),
           ),
         )
@@ -180,19 +180,19 @@ export async function makeChoice(
           customerId,
           gameId: game.id,
           roundId: round.id,
-          mascotId: input.mascotId,
+          toyId: input.toyId,
           amount: BigInt(input.amount),
           idempotencyKey: input.idempotencyKey,
         })
         .returning({ id: choices.id });
 
       await tx
-        .update(roundMascots)
+        .update(roundToys)
         .set({
           totalChoice: rm.totalChoice + BigInt(input.amount),
-          usersCount: rm.usersCount + (alreadyChosenThisMascot.length === 0 ? 1 : 0),
+          usersCount: rm.usersCount + (alreadyChosenThisToy.length === 0 ? 1 : 0),
         })
-        .where(eq(roundMascots.id, rm.id));
+        .where(eq(roundToys.id, rm.id));
 
       return inserted[0]?.id as number;
     });

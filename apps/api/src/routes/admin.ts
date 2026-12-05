@@ -11,7 +11,7 @@ import {
   forceFinishRound,
   games,
   inTransaction,
-  mascots,
+  toys,
   metricDaily,
   rounds,
   seasonalEvents,
@@ -37,13 +37,13 @@ const GameUpsertBody = z.object({
   previewImage: z.string().max(300).optional().nullable(),
 });
 
-const MascotBody = z.object({
+const ToyBody = z.object({
   title: z.string().min(1).max(100),
   imageUrl: z.string().min(1).max(300),
   isAvailable: z.boolean().default(true),
 });
 
-const MascotPatchBody = MascotBody.partial();
+const ToyPatchBody = ToyBody.partial();
 
 const BalanceAdjustBody = z.object({
   customerId: z.string().uuid(),
@@ -121,15 +121,15 @@ export function registerAdminRoutes(
     return updated[0];
   });
 
-  app.post("/admin/games/:slug/mascots", { preHandler: requireAdmin }, async (req, reply) => {
+  app.post("/admin/games/:slug/toys", { preHandler: requireAdmin }, async (req, reply) => {
     const { slug } = req.params as { slug: string };
-    const body = MascotBody.parse(req.body);
+    const body = ToyBody.parse(req.body);
     const game = await db.select({ id: games.id }).from(games).where(eq(games.slug, slug)).limit(1);
     if (!game[0]) {
       return reply.code(404).send({ code: "not_found", message: "game not found" });
     }
     const created = await db
-      .insert(mascots)
+      .insert(toys)
       .values({
         gameId: game[0].id,
         title: body.title,
@@ -137,30 +137,30 @@ export function registerAdminRoutes(
         isAvailable: body.isAvailable,
       })
       .returning();
-    await audit(db, req, "mascot.create", { slug, ...body });
+    await audit(db, req, "toy.create", { slug, ...body });
     return reply.code(201).send(created[0]);
   });
 
-  app.patch("/admin/mascots/:id", { preHandler: requireAdmin }, async (req, reply) => {
+  app.patch("/admin/toys/:id", { preHandler: requireAdmin }, async (req, reply) => {
     const id = Number((req.params as { id: string }).id);
-    const body = MascotPatchBody.parse(req.body);
+    const body = ToyPatchBody.parse(req.body);
     const updated = await db
-      .update(mascots)
+      .update(toys)
       .set({
         ...(body.title !== undefined ? { title: body.title } : {}),
         ...(body.imageUrl !== undefined ? { imageUrl: body.imageUrl } : {}),
         ...(body.isAvailable !== undefined ? { isAvailable: body.isAvailable } : {}),
       })
-      .where(eq(mascots.id, id))
+      .where(eq(toys.id, id))
       .returning();
     if (!updated[0]) {
-      return reply.code(404).send({ code: "not_found", message: "mascot not found" });
+      return reply.code(404).send({ code: "not_found", message: "toy not found" });
     }
-    await audit(db, req, "mascot.patch", { id, ...body });
+    await audit(db, req, "toy.patch", { id, ...body });
     return updated[0];
   });
 
-  app.get("/admin/games/:slug/mascots", { preHandler: requireAdmin }, async (req, reply) => {
+  app.get("/admin/games/:slug/toys", { preHandler: requireAdmin }, async (req, reply) => {
     const { slug } = req.params as { slug: string };
     const gameId = await gameIdBySlug(db, slug);
     if (!gameId) {
@@ -168,10 +168,10 @@ export function registerAdminRoutes(
     }
     const rows = await db
       .select()
-      .from(mascots)
-      .where(eq(mascots.gameId, gameId))
-      .orderBy(mascots.id);
-    return { mascots: rows };
+      .from(toys)
+      .where(eq(toys.gameId, gameId))
+      .orderBy(toys.id);
+    return { toys: rows };
   });
 
   app.post("/admin/balance-adjust", { preHandler: requireAdmin }, async (req) => {

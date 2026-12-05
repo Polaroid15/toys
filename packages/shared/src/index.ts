@@ -20,6 +20,10 @@ export const LedgerKind = z.enum([
 ]);
 export type LedgerKind = z.infer<typeof LedgerKind>;
 
+/** Режим победителей раунда: один или тройка лидеров (приз делится). */
+export const WinnerMode = z.enum(["single", "podium3"]);
+export type WinnerMode = z.infer<typeof WinnerMode>;
+
 /** Конфигурация варианта игры. Снапшот пишется в round.config при старте. */
 /** Базовая схема конфигурации (нужна отдельно для .partial() в админке). */
 export const RoundConfigObject = z.object({
@@ -32,6 +36,10 @@ export const RoundConfigObject = z.object({
   iterationsCount: z.number().int().positive(),
   iterationMs: z.number().int().positive(),
   maxStepPerIteration: z.number().int().positive(),
+  /** сколько игрушек участвует в раунде (ротация из доступных) */
+  toysPerRound: z.number().int().min(3).max(8).default(8),
+  /** один победитель или тройка лидеров */
+  winnerMode: WinnerMode.default("single"),
   pointsRule: z.object({
     participationPoints: z.number().int().min(0),
     winPointsPerAward: z.number().min(0),
@@ -57,6 +65,8 @@ export const DEFAULT_ROUND_CONFIG: RoundConfig = {
   iterationsCount: 10,
   iterationMs: 2000,
   maxStepPerIteration: 100,
+  toysPerRound: 8,
+  winnerMode: "single",
   pointsRule: { participationPoints: 10, winPointsPerAward: 1 },
 };
 
@@ -95,6 +105,10 @@ export type ErrorViewModel = z.infer<typeof ErrorViewModel>;
 
 // ---------- DTO ----------
 
+/** Режим варианта для бейджа в лобби: easy — ротация, norm — подиум, rich — классика. */
+export const LobbyMode = z.enum(["easy", "norm", "rich"]);
+export type LobbyMode = z.infer<typeof LobbyMode>;
+
 export const GameDto = z.object({
   id: z.string(),
   slug: z.string(),
@@ -102,12 +116,13 @@ export const GameDto = z.object({
   isActive: z.boolean(),
   theme: ThemeSchema.nullable(),
   previewImage: z.string().nullable(),
-  previewMascots: z.array(z.string()).default([]),
+  previewToys: z.array(z.string()).default([]),
   ccu: z.number().int().min(0),
+  mode: LobbyMode,
 });
 export type GameDto = z.infer<typeof GameDto>;
 
-export const MascotDto = z.object({
+export const ToyDto = z.object({
   id: z.number(),
   title: z.string(),
   imageUrl: z.string(),
@@ -127,7 +142,7 @@ export const RoundDto = z.object({
   iterationsCount: z.number(),
   currentIteration: z.number(),
   config: RoundConfigSchema,
-  mascots: z.array(MascotDto),
+  toys: z.array(ToyDto),
 });
 export type RoundDto = z.infer<typeof RoundDto>;
 
@@ -175,7 +190,7 @@ export const GameEventSchema = z.discriminatedUnion("type", [
     type: z.literal("round-ended"),
     gameId: z.string(),
     round: RoundDto,
-    winnerMascotId: z.number().nullable(),
+    winnerToyId: z.number().nullable(),
   }),
   z.object({
     type: z.literal("balance"),

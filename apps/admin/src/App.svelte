@@ -13,7 +13,7 @@
     config: RoundConfig | null;
     previewImage: string | null;
   };
-  type Mascot = { id: number; gameId: string; title: string; imageUrl: string; isAvailable: boolean };
+  type Toy = { id: number; gameId: string; title: string; imageUrl: string; isAvailable: boolean };
   type AuditEntry = { id: number; adminTelegramId: string; action: string; payload: unknown; createdAt: string };
 
   let token = $state(localStorage.getItem(TOKEN_KEY) ?? "");
@@ -21,7 +21,7 @@
   let loginError = $state("");
 
   let games: Game[] | null = $state(null);
-  let mascots: Mascot[] = $state([]);
+  let toys: Toy[] = $state([]);
   let selectedSlug = $state("");
   let audit: AuditEntry[] = $state([]);
 
@@ -37,6 +37,7 @@
     minChoice: number; maxChoice: number; rtpBps: number;
     choiceWindowSec: number; gapBetweenRoundsSec: number;
     iterationsCount: number; iterationMs: number; maxStepPerIteration: number;
+    toysPerRound: number; winnerMode: "single" | "podium3";
   };
   let cfg: RoundCfg | null = $state(null);
   let cfgSaved = $state("");
@@ -44,7 +45,7 @@
   let botSettings: BotSettings | null = $state(null);
   let newGameSlug = $state("");
   let newGameTitle = $state("");
-  let newMascotTitle = $state("");
+  let newToyTitle = $state("");
   let adjustCustomerId = $state("");
   let adjustAmount = $state(100);
   let adjustReason = $state("");
@@ -109,7 +110,7 @@
     if (!selectedSlug) {
       return;
     }
-    await loadMascots();
+    await loadToys();
     botSettings = await api<{ bots: BotSettings }>(`/admin/games/${selectedSlug}/bots`).then((r) => r.bots);
     const g = games?.find((x) => x.slug === selectedSlug);
     cfg = g?.config ? { ...g.config } : null;
@@ -142,11 +143,11 @@
     }
   }
 
-  async function loadMascots() {
+  async function loadToys() {
     if (!selectedSlug) {
       return;
     }
-    mascots = (await api<{ mascots: Mascot[] }>(`/admin/games/${selectedSlug}/mascots`)).mascots;
+    toys = (await api<{ toys: Toy[] }>(`/admin/games/${selectedSlug}/toys`)).toys;
   }
 
   async function toggleGame(game: Game) {
@@ -167,22 +168,22 @@
     await loadAll();
   }
 
-  async function addMascot() {
-    if (!selectedSlug || newMascotTitle.length < 1) {
+  async function addToy() {
+    if (!selectedSlug || newToyTitle.length < 1) {
       return;
     }
-    const n = mascots.length + 1;
-    await api(`/admin/games/${selectedSlug}/mascots`, {
+    const n = toys.length + 1;
+    await api(`/admin/games/${selectedSlug}/toys`, {
       method: "POST",
-      body: JSON.stringify({ title: newMascotTitle, imageUrl: `/content/variants/${selectedSlug}/${n}.svg` }),
+      body: JSON.stringify({ title: newToyTitle, imageUrl: `/content/variants/${selectedSlug}/${n}.svg` }),
     });
-    newMascotTitle = "";
-    await loadMascots();
+    newToyTitle = "";
+    await loadToys();
   }
 
-  async function toggleMascot(m: Mascot) {
-    await api(`/admin/mascots/${m.id}`, { method: "PATCH", body: JSON.stringify({ isAvailable: !m.isAvailable }) });
-    await loadMascots();
+  async function toggleToy(m: Toy) {
+    await api(`/admin/toys/${m.id}`, { method: "PATCH", body: JSON.stringify({ isAvailable: !m.isAvailable }) });
+    await loadToys();
   }
 
   async function saveBots() {
@@ -325,7 +326,7 @@
           <span class="text-xs text-text-dim">выбери вариант — его настройки ниже</span>
         </div>
         <p class="mb-3 text-xs text-text-dim">
-          Вариант — отдельная игра со своими маскотами, окном выбора, гонкой и ботами. Все варианты идут параллельно.
+          Вариант — отдельная игра со своими игрушками, окном выбора, гонкой и ботами. Все варианты идут параллельно.
         </p>
         <div class="mb-4 flex flex-col gap-2">
           {#if games}
@@ -358,7 +359,7 @@
             + Вариант
           </button>
         </div>
-        <p class="mt-1.5 text-xs text-text-dim">Новый вариант стартует сразу; картинки маскотов положи в content/variants/&lt;slug&gt;/ — пересборка образа не нужна.</p>
+        <p class="mt-1.5 text-xs text-text-dim">Новый вариант стартует сразу; картинки игрушек положи в content/variants/&lt;slug&gt;/ — пересборка образа не нужна.</p>
       </section>
 
       <section class="rounded-2xl border border-surface bg-surface/50 p-4">
@@ -366,16 +367,16 @@
         <p class="mb-4 text-xs text-text-dim">Маскоты, параметры раунда и боты — всё по этому варианту в одном месте.</p>
 
         <h3 class="mb-1 text-sm font-semibold">Маскоты</h3>
-        <p class="mb-2 text-xs text-text-dim">Участники гонки. «Скрыт» — маскот не попадёт в новые раунды; идущий раунд не трогается.</p>
+        <p class="mb-2 text-xs text-text-dim">Участники гонки. «Скрыт» — игрушка не попадёт в новые раунды; идущий раунд не трогается.</p>
         <div class="mb-3 flex flex-col gap-1.5">
-          {#each mascots as m (m.id)}
+          {#each toys as m (m.id)}
             <div class="flex items-center gap-3 rounded-xl border border-surface bg-surface px-3 py-2">
               <img src={m.imageUrl} alt="" class="h-8 w-8 object-contain" />
               <span class="flex-1 text-sm">{m.title}</span>
               <button
                 type="button"
                 class="rounded-full px-3 py-1 text-xs {m.isAvailable ? 'bg-brand/15 text-brand' : 'bg-surface-raised text-text-dim'}"
-                onclick={() => toggleMascot(m)}
+                onclick={() => toggleToy(m)}
               >
                 {m.isAvailable ? "доступен" : "скрыт"}
               </button>
@@ -383,12 +384,12 @@
           {/each}
         </div>
         <div class="flex gap-2">
-          <input class="flex-1 rounded-xl border border-surface bg-transparent p-2 text-sm outline-none" placeholder="имя маскота" bind:value={newMascotTitle} />
-          <button type="button" class="rounded-xl bg-brand px-4 text-sm font-semibold text-bg" onclick={addMascot}>
+          <input class="flex-1 rounded-xl border border-surface bg-transparent p-2 text-sm outline-none" placeholder="имя игрушки" bind:value={newToyTitle} />
+          <button type="button" class="rounded-xl bg-brand px-4 text-sm font-semibold text-bg" onclick={addToy}>
             + Маскот
           </button>
         </div>
-        <p class="mt-1.5 text-xs text-text-dim">Картинка нового маскота: /content/variants/{selectedSlug || "&lt;slug&gt;"}/{mascots.length + 1}.svg — положи файл в content/ по этому пути.</p>
+        <p class="mt-1.5 text-xs text-text-dim">Картинка новой игрушки: /content/variants/{selectedSlug || "&lt;slug&gt;"}/{toys.length + 1}.svg — положи файл в content/ по этому пути.</p>
 
         <h3 class="mt-6 mb-1 text-sm font-semibold">Параметры раунда</h3>
         <p class="mb-2 text-xs text-text-dim">Применяются со следующего раунда; идущий не прерывается.</p>
@@ -423,6 +424,19 @@
               Макс. поддержка, звёзд
               <input type="number" min="1" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.maxChoice} />
               <span class="text-[10px] leading-tight">потолок одного прогноза</span>
+            </label>
+            <label class="flex flex-col gap-1 text-xs text-text-dim">
+              Игрушек в раунде
+              <input type="number" min="3" max="8" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.toysPerRound} />
+              <span class="text-[10px] leading-tight">3–8 · меньше — проще угадать (ротация)</span>
+            </label>
+            <label class="flex flex-col gap-1 text-xs text-text-dim">
+              Победители
+              <select class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.winnerMode}>
+                <option value="single">один</option>
+                <option value="podium3">тройка лидеров</option>
+              </select>
+              <span class="text-[10px] leading-tight">подиум: приз делится между тройкой</span>
             </label>
             <label class="flex flex-col gap-1 text-xs text-text-dim">
               Возврат игрокам (RTP), bps

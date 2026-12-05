@@ -7,7 +7,7 @@
 export type ChoiceInput = {
   choiceId: number;
   customerId: string;
-  mascotId: number;
+  toyId: number;
   amount: number;
 };
 
@@ -31,7 +31,7 @@ export type AwardResult = {
  */
 export function computeAwards(
   choices: ChoiceInput[],
-  winnerMascotId: number,
+  winnerToyId: number,
   rtpBps: number,
 ): { awards: AwardResult[]; fund: number; platformShare: number } {
   const fund = choices.reduce((sum, c) => sum + c.amount, 0);
@@ -40,7 +40,7 @@ export function computeAwards(
   }
 
   const winnerPool = choices
-    .filter((c) => c.mascotId === winnerMascotId)
+    .filter((c) => c.toyId === winnerToyId)
     .reduce((sum, c) => sum + c.amount, 0);
 
   if (winnerPool === 0) {
@@ -59,7 +59,7 @@ export function computeAwards(
   }
 
   const awards = choices.map((c) => {
-    if (c.mascotId !== winnerMascotId) {
+    if (c.toyId !== winnerToyId) {
       return {
         choiceId: c.choiceId,
         customerId: c.customerId,
@@ -76,27 +76,100 @@ export function computeAwards(
   return { awards, fund, platformShare: fund - paidOut };
 }
 
-export type RoundMascotLike = {
-  mascotId: number;
+/**
+ * Подиум: призовой пул (fund × rtpBps) делится на равные части между
+ * лидерами тройки; внутри части — пропорционально ставкам на этого лидера.
+ * На лидера не ставил никто → его часть уходит платформе (деньги не теряются).
+ * На всю тройку не ставил никто → полный возврат (паритет с single-режимом).
+ * Консервация: сумма призов + platformShare = fund.
+ */
+export function computeAwardsPodium(
+  choices: ChoiceInput[],
+  winners: number[],
+  rtpBps: number,
+): { awards: AwardResult[]; fund: number; platformShare: number } {
+  const fund = choices.reduce((sum, c) => sum + c.amount, 0);
+  if (choices.length === 0 || winners.length === 0) {
+    return { awards: [], fund: 0, platformShare: 0 };
+  }
+
+  const prizePool = Math.floor((fund * rtpBps) / 10000);
+  const part = Math.floor(prizePool / winners.length);
+
+  const awards: AwardResult[] = choices.map((c) => ({
+    choiceId: c.choiceId,
+    customerId: c.customerId,
+    award: 0,
+    isWin: false,
+    isRefund: false,
+  }));
+
+  let paidOut = 0;
+  for (const winnerToyId of winners) {
+    const pool = choices
+      .filter((c) => c.toyId === winnerToyId)
+      .reduce((sum, c) => sum + c.amount, 0);
+    if (pool === 0) {
+      continue; // часть лидера без поддержки — платформе
+    }
+    for (let i = 0; i < choices.length; i++) {
+      const c = choices[i] as ChoiceInput;
+      if (c.toyId !== winnerToyId) {
+        continue;
+      }
+      const award = Math.floor((c.amount * part) / pool);
+      awards[i] = {
+        choiceId: c.choiceId,
+        customerId: c.customerId,
+        award,
+        isWin: true,
+        isRefund: false,
+      };
+      paidOut += award;
+    }
+  }
+
+  // Никто не поддержал ни одного лидера — возврат поддержки всем.
+  if (paidOut === 0) {
+    return {
+      awards: choices.map((c) => ({
+        choiceId: c.choiceId,
+        customerId: c.customerId,
+        award: c.amount,
+        isWin: false,
+        isRefund: true,
+      })),
+      fund,
+      platformShare: 0,
+    };
+  }
+
+  return { awards, fund, platformShare: fund - paidOut };
+}
+
+export type RoundToyLike = {
+  toyId: number;
   points: number;
   orderNumber: number;
 };
 
 /**
- * Победитель — максимум очков; при равенстве — меньший orderNumber
+ * Лидеры по очкам, упорядоченно; при равенстве — меньший orderNumber
  * (детерминированно при равных очках).
  */
-export function pickWinner(mascots: RoundMascotLike[]): number | null {
-  if (mascots.length === 0) {
-    return null;
+export function pickWinners(toys: RoundToyLike[], count: number): number[] {
+  if (toys.length === 0 || count <= 0) {
+    return [];
   }
-  let best = mascots[0] as RoundMascotLike;
-  for (const m of mascots) {
-    if (m.points > best.points || (m.points === best.points && m.orderNumber < best.orderNumber)) {
-      best = m;
-    }
-  }
-  return best.mascotId;
+  const sorted = [...toys].sort(
+    (a, b) => b.points - a.points || a.orderNumber - b.orderNumber,
+  );
+  return sorted.slice(0, Math.min(count, sorted.length)).map((t) => t.toyId);
+}
+
+/** Победитель — максимум очков; при равенстве — меньший orderNumber. */
+export function pickWinner(toys: RoundToyLike[]): number | null {
+  return pickWinners(toys, 1)[0] ?? null;
 }
 
 export type RoundTimingInput = {
@@ -111,18 +184,18 @@ export function canAcceptChoice(timing: RoundTimingInput): boolean {
 }
 
 export type PointsDelta = {
-  mascotId: number;
+  toyId: number;
   delta: number;
 };
 
 /** Накопление очков за итерацию: чистая функция для редьюса состояния. */
 export function applyPointsDelta(
-  mascots: RoundMascotLike[],
+  toys: RoundToyLike[],
   deltas: PointsDelta[],
-): RoundMascotLike[] {
-  const byId = new Map(deltas.map((d) => [d.mascotId, d.delta]));
-  return mascots.map((m) => {
-    const delta = byId.get(m.mascotId);
+): RoundToyLike[] {
+  const byId = new Map(deltas.map((d) => [d.toyId, d.delta]));
+  return toys.map((m) => {
+    const delta = byId.get(m.toyId);
     return delta ? { ...m, points: m.points + delta } : m;
   });
 }
