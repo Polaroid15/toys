@@ -12,6 +12,7 @@ import {
   InsufficientFundsError,
   inTransaction,
   ledgerEntries,
+  mascots,
   roundMascots,
   rounds,
   userBalances,
@@ -132,6 +133,28 @@ export async function makeChoice(
       const rm = rmRows[0];
       if (!rm) {
         throw new ChoiceRejected(400, "bad_mascot", "маскот не участвует в раунде");
+      }
+
+      // Правило «один маскот на раунд»: ставки на других маскотов блокируются,
+      // докидывание выбранному — разрешено (usersCount ниже учтёт топ-ап).
+      const myChosen = await tx
+        .select({ mascotId: choices.mascotId })
+        .from(choices)
+        .where(and(eq(choices.roundId, round.id), eq(choices.customerId, customerId)));
+      const otherMascot = myChosen.find((c) => Number(c.mascotId) !== input.mascotId);
+      if (otherMascot) {
+        const lockedTitle = (
+          await tx
+            .select({ title: mascots.title })
+            .from(mascots)
+            .where(eq(mascots.id, otherMascot.mascotId))
+            .limit(1)
+        )[0]?.title;
+        throw new ChoiceRejected(
+          409,
+          "choice_mascot_locked",
+          `За раунд можно поддержать только одного маскота — ты выбрал «${lockedTitle ?? "другого"}»`,
+        );
       }
 
       await debit(tx, customerId, input.amount, "Choice", {

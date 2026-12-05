@@ -197,12 +197,17 @@
         idempotencyKey: crypto.randomUUID(),
       });
       balance = res.balance;
-      myChoiceAmounts[mascotId] = choiceAmount;
+      // топ-ап: сумма накапливается на выбранном маскоте
+      myChoiceAmounts[mascotId] = (myChoiceAmounts[mascotId] ?? 0) + choiceAmount;
       chooserMascotId = null; // ставка размещена — модалка закрылась
     } catch (err) {
       if (err instanceof ApiError && err.code === "insufficient_funds") {
         lastWinBanner = { title: "Не хватает звёзд", subtitle: "Пополнение звёзд появится в магазине (soon)" };
         setTimeout(() => (lastWinBanner = null), 3000);
+      } else if (err instanceof ApiError && err.code === "choice_mascot_locked") {
+        // клиент не знал о прошлой ставке (например, после перезагрузки страницы)
+        lastWinBanner = { title: "Один маскот на раунд", subtitle: err.message };
+        setTimeout(() => (lastWinBanner = null), 3500);
       }
     } finally {
       placing = false;
@@ -290,7 +295,8 @@
 
   <div class="race-track relative rounded-[28px] border border-white bg-surface p-3 shadow-card">
     <div class="mb-3 flex items-center justify-between rounded-full bg-white/80 px-4 py-2 text-sm">
-      <span class="font-bold text-text">Призовой фонд</span>
+      <!-- жёсткий тёмный + обводка: плашка белая, а text-text тема может перекрасить в светлый -->
+      <span class="txt-stroke font-bold text-[#17323a]">Призовой фонд</span>
       <span class="font-extrabold text-brand">
         {round.mascots.reduce((s, m) => s + m.totalChoice, 0)} звёзд
       </span>
@@ -322,7 +328,16 @@
           onpointerleave={cancelPress}
           onclick={() => {
             cancelPress();
-            if (choosingOpen) chooserMascotId = mascot.id; // окно выбора открыто — модалка прогноза
+            if (!choosingOpen) return;
+            // правило «один маскот на раунд»: клик по другому маскоту — подсказка, не модалка
+            const chosenElsewhere = Object.keys(myChoiceAmounts).find((id) => Number(id) !== mascot.id);
+            if (chosenElsewhere !== undefined) {
+              const locked = round?.mascots.find((m) => m.id === Number(chosenElsewhere));
+              tipTitle = `Ты уже поддержал «${locked?.title ?? "другого"}» в этом раунде`;
+              setTimeout(() => (tipTitle = ""), 2200);
+              return;
+            }
+            chooserMascotId = mascot.id; // окно выбора открыто — модалка прогноза
           }}
         >
           <!-- колонна: растёт с очками -->
@@ -397,7 +412,12 @@
           />
           <div class="flex-1">
             <div class="text-base font-bold leading-tight">Поддержать {chooserMascot.title}</div>
-            <div class="text-xs text-text-dim">Окно выбора: {secondsLeft} сек · баланс {balance} звёзд</div>
+            <div class="text-xs text-text-dim">
+              Окно выбора: {secondsLeft} сек · баланс {balance} звёзд
+              {#if myChoiceAmounts[chooserMascot.id] !== undefined}
+                · уже поддержано: {myChoiceAmounts[chooserMascot.id]}
+              {/if}
+            </div>
           </div>
         </div>
         <div class="mb-3 flex flex-wrap gap-2">
@@ -434,7 +454,9 @@
                 ? `Минимум ${round.config.minChoice} звёзд`
                 : choiceAmount > balance
                   ? `Не хватает звёзд — баланс ${balance}`
-                  : `Поддержать: ${choiceAmount} звёзд`}
+                  : myChoiceAmounts[chooserMascot.id] !== undefined
+                    ? `Добавить ещё: ${choiceAmount} звёзд`
+                    : `Поддержать: ${choiceAmount} звёзд`}
         </button>
         <button
           type="button"
