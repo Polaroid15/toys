@@ -73,3 +73,14 @@ body {
   animation: confetti-fall 2.6s ease-in forwards;
   z-index: 60;
 }
+
+/* Гоночный трек: пастельный пачинко-узор (кружки/треугольники) */
+.race-track {
+  background-color: #f0fbfc;
+  background-image:
+    radial-gradient(circle at 15% 20%, rgba(47, 168, 181, 0.10) 0 12px, transparent 13px),
+    radial-gradient(circle at 85% 60%, rgba(255, 138, 92, 0.10) 0 14px, transparent 15px),
+    radial-gradient(circle at 50% 85%, rgba(184, 167, 226, 0.10) 0 10px, transparent 11px),
+    linear-gradient(135deg, rgba(122, 199, 150, 0.08) 0 20px, transparent 21px),
+    linear-gradient(225deg, rgba(255, 194, 75, 0.08) 0 18px, transparent 19px);
+}

@@ -5,6 +5,8 @@
   import { navigate } from "../router.js";
   import { hapticLight } from "../telegram.js";
   import type { GameDto } from "@toys/shared";
+
+  const TINTS = ["#2fa8b5", "#ff8a5c", "#ffc24b", "#b8a7e2"];
   import type { DailyRewardsStatus } from "../api.js";
 
   let games: GameDto[] | null = $state(null);
@@ -73,26 +75,31 @@
   </div>
 {:else}
   <div class="flex flex-col gap-3">
-    {#each games as game (game.id)}
+    {#each games as game, gi (game.id)}
       <button
         type="button"
-        class="overflow-hidden rounded-3xl border border-surface-raised bg-surface text-left shadow-card transition-transform active:scale-[0.98]"
+        class="w-full overflow-hidden rounded-[28px] border border-white bg-surface text-left shadow-card transition-transform active:scale-[0.98]"
         onclick={() => navigate(`/game/${game.slug}`)}
       >
-        <div class="h-16 w-full bg-brand-soft/60" style="background: linear-gradient(90deg, rgba(47,168,181,0.25), rgba(255,194,75,0.2))">
-          {#if game.previewImage}
-            <img src={game.previewImage} alt="" class="h-16 w-full object-cover" />
-          {/if}
+        <div class="flex justify-center -space-x-2.5 px-4 pt-4">
+          {#each game.previewMascots.slice(0, 5) as url, mi (url)}
+            <img
+              src={url}
+              alt=""
+              class="h-12 w-12 rounded-full border-[3px] border-white object-contain shadow-sm"
+              style="background: {TINTS[(gi + mi) % TINTS.length]}26"
+            />
+          {/each}
         </div>
-        <div class="flex items-center gap-3 p-4">
+        <div class="flex items-center gap-3 px-5 pb-4 pt-2">
           <div class="flex-1">
-            <div class="text-base font-bold">{game.title}</div>
+            <div class="text-lg font-extrabold leading-tight">{game.title}</div>
             <div class="mt-0.5 flex items-center gap-1 text-xs text-text-dim">
               <Users size={12} strokeWidth={1.5} />
               {game.ccu} играют сейчас
             </div>
           </div>
-          <span class="rounded-full bg-brand/15 px-3 py-1 text-xs font-semibold text-brand">играть</span>
+          <span class="rounded-full bg-accent px-4 py-1.5 text-sm font-bold text-white shadow-cta">Погнали</span>
         </div>
       </button>
     {/each}

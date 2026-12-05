@@ -102,6 +102,7 @@ export const GameDto = z.object({
   isActive: z.boolean(),
   theme: ThemeSchema.nullable(),
   previewImage: z.string().nullable(),
+  previewMascots: z.array(z.string()).default([]),
   ccu: z.number().int().min(0),
 });
 export type GameDto = z.infer<typeof GameDto>;

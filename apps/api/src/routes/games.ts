@@ -1,7 +1,7 @@
 import type { GameDto, RoundDto } from "@toys/shared";
 import type { Db } from "@toys/store";
-import { buildRoundDto, games, rounds } from "@toys/store";
-import { and, desc, eq, ne } from "drizzle-orm";
+import { buildRoundDto, games, mascots, rounds } from "@toys/store";
+import { and, asc, desc, eq, ne } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth.js";
@@ -11,6 +11,16 @@ import { makeChoice } from "../choices.js";
 export function registerGameRoutes(app: FastifyInstance, db: Db): void {
   app.get("/games", async (): Promise<{ games: GameDto[] }> => {
     const rows = await db.select().from(games).where(eq(games.isActive, true));
+    const previewByGame = new Map<string, string[]>();
+    for (const g of rows) {
+      const m = await db
+        .select({ imageUrl: mascots.imageUrl })
+        .from(mascots)
+        .where(and(eq(mascots.gameId, g.id), eq(mascots.isAvailable, true)))
+        .orderBy(asc(mascots.id))
+        .limit(5);
+      previewByGame.set(g.id, m.map((x) => x.imageUrl));
+    }
     return {
       games: rows.map((g) => ({
         id: g.id,
@@ -19,6 +29,7 @@ export function registerGameRoutes(app: FastifyInstance, db: Db): void {
         isActive: g.isActive,
         theme: (g.theme as GameDto["theme"]) ?? null,
         previewImage: g.previewImage ?? `/content/variants/${g.slug}/preview.svg`,
+        previewMascots: previewByGame.get(g.id) ?? [],
         ccu: getCcu(g.slug),
       })),
     };

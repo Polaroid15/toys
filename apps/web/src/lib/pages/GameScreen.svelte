@@ -251,40 +251,56 @@
     </div>
   </div>
 
-  <div class="grid grid-cols-2 gap-3">
-    {#each round.mascots as mascot, idx (mascot.id)}
-      {@const isMine = myChoicesThisRound.has(mascot.id)}
-      <button
-        type="button"
-        disabled={!choosingOpen}
-        class="relative overflow-hidden rounded-2xl border p-3 text-left transition-all
-          {choosingOpen ? 'border-surface-raised bg-surface active:bg-surface-raised' : 'border-surface-raised bg-surface opacity-80'}
-          {mascot.isWin === true ? '!border-brand' : ''}"
-        onclick={() => selectedMascotId = selectedMascotId === mascot.id ? null : mascot.id}
-      >
-        {#if mascot.isWin === true}
-          <div class="absolute top-2 right-2 rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-bg">WIN</div>
-        {:else if isMine}
-          <div class="absolute top-2 right-2 rounded-full bg-brand/15 px-2 py-0.5 text-[10px] text-brand">твой прогноз</div>
-        {/if}
-        <img src={mascot.imageUrl} alt={mascot.title} class="mx-auto h-16 w-16 object-contain" />
-        <div class="mt-2 text-center text-sm font-medium">{mascot.title}</div>
-        <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-raised">
+  <div class="race-track relative rounded-[28px] border border-white bg-surface p-3 shadow-card">
+    <div class="flex h-[380px] items-stretch gap-1.5">
+      {#each round.mascots as mascot, idx (mascot.id)}
+        {@const fillPct = Math.max(8, (mascot.points / maxPoints) * 92)}
+        {@const color = MASCOT_COLORS[idx % MASCOT_COLORS.length]}
+        {@const isMine = myChoicesThisRound.has(mascot.id)}
+        {@const isLeader = mascot.points === maxPoints && mascot.points > 0}
+        <div class="relative flex h-full flex-1 flex-col justify-end">
+          <!-- колонна: растёт с очками -->
           <div
-            class="bar-live h-full rounded-full transition-all duration-500"
-            style="width: {(mascot.points / maxPoints) * 100}%; background: {MASCOT_COLORS[idx % MASCOT_COLORS.length]}"
-          />
-        </div>
-        <div class="mt-2 flex items-center justify-between text-[11px] text-text-dim">
-          <span>{mascot.points} очков</span>
-          <span class="flex items-center gap-0.5">
-            <Users size={10} strokeWidth={1.5} />
-            {mascot.usersCount} · {mascot.totalChoice}
+            class="absolute bottom-0 left-1/2 w-[78%] -translate-x-1/2 rounded-t-2xl transition-all duration-700 ease-out"
+            style="height: {fillPct}%; background: linear-gradient(180deg, {color}66 0%, {color}2a 100%); border: 2px solid {color}88; border-bottom: none;"
+          ></div>
+          <!-- аватар на вершине колонны: двигается вместе с очками -->
+          <div
+            class="absolute bottom-0 left-1/2 w-full -translate-x-1/2 transition-all duration-700 ease-out"
+            style="height: {fillPct}%"
+          >
+            <div class="absolute -top-12 left-1/2 flex -translate-x-1/2 flex-col items-center">
+              <div
+                class="relative flex h-12 w-12 items-center justify-center rounded-full border-[3px] bg-white shadow-card transition-all"
+                style="border-color: {color}"
+              >
+                <img src={mascot.imageUrl} alt={mascot.title} class="h-9 w-9 object-contain" />
+                {#if isLeader}
+                  <span class="pop-in absolute -top-3 rounded-full bg-sunny px-1.5 py-0.5 text-[9px] font-bold text-text">лидер</span>
+                {/if}
+              </div>
+              <span class="mt-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white" style="background: {color}">
+                {mascot.points}
+              </span>
+            </div>
+            {#if isMine}
+              <span class="absolute -top-6 left-1/2 -translate-x-1/2 rounded-full bg-text px-2 py-0.5 text-[9px] font-semibold text-white">твой</span>
+            {/if}
+          </div>
+          <!-- имя на «старте» -->
+          <span class="mt-1 truncate rounded-lg bg-white/80 px-1 py-0.5 text-center text-[10px] font-medium text-text-dim">
+            {mascot.title}
           </span>
         </div>
-      </button>
-    {/each}
+      {/each}
+    </div>
   </div>
+
+  {#if round.state === "running"}
+    <div class="mt-2 rounded-2xl bg-brand/10 p-2 text-center text-xs font-medium text-brand">
+      Гонка очков — маскоты поднимаются к финишу!
+    </div>
+  {/if}
 
   {#if choosingOpen && selectedMascotId !== null}
     <div class="mt-4 rounded-2xl border border-brand/30 bg-surface p-4">
