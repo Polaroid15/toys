@@ -126,11 +126,12 @@ export async function temporal(): Promise<Client> {
 const webDist = process.env.WEB_DIST;
 if (webDist && existsSync(webDist)) {
   await app.register(fastifyStatic, { root: webDist, prefix: "/", decorateReply: false });
-  const indexHtml = readFileSync(resolve(webDist, "index.html"), "utf8");
+  const indexHtmlPath = resolve(webDist, "index.html");
   const apiPrefixes = ["/games", "/auth", "/me", "/leaderboard", "/theme", "/seasonal", "/daily", "/second-chance", "/admin", "/bot", "/topup", "/alpha", "/health"];
   app.setNotFoundHandler((req, reply) => {
     if (req.method === "GET" && !apiPrefixes.some((p) => req.url === p || req.url.startsWith(`${p}/`) || req.url.startsWith(`${p}?`))) {
-      return reply.type("text/html; charset=utf-8").send(indexHtml);
+      // читаешь каждый раз: пересборка фронта видна без рестарта api
+      return reply.type("text/html; charset=utf-8").send(readFileSync(indexHtmlPath, "utf8"));
     }
     return reply.code(404).send({ code: "not_found", message: "route not found" });
   });
