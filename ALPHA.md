@@ -66,6 +66,17 @@ deploy/backup.sh     # pg_dump → backups/, хранит 7 копий
 - Локальная разработка на :5173 требует dev-входа: временно
   `ALLOW_DEV_AUTH=true docker compose -f deploy/docker-compose.yml up -d api`
 
+## Зависимость от Mac (важно!)
+
+Вся игра живёт на этом MacBook: закрыл крышку / выключил / остановил OrbStack /
+пропал интернет → **игра недоступна у всех**. Данные при этом не теряются (тома OrbStack).
+
+- Держи Mac на зарядке и с открытой крышкой, либо `sudo pmset -a disablesleep 1`
+  (вернуть: `sudo pmset -a disablesleep 0`)
+- После перезагрузки: контейнеры поднимутся сами, но **туннель надо запустить заново**
+  (`cloudflared tunnel --url http://localhost:3000`) — и URL сменится → обнови menu button в BotFather
+- Стабильный адрес без своего домена даёт ngrok (бесплатный статический поддомен)
+
 ## Переход на «настоящую» версию (когда альфа устаканится)
 
 1. VPS + домен, TLS; `stars_payments` → on в админке
