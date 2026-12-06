@@ -1,0 +1,74 @@
+# ALPHA.md — инструкция альфа-версии (стек на Mac + туннель)
+
+Альфа для друзей в Telegram. Реальные Stars-платежи **выключены** фиче-флагом
+`stars_payments=false` — звёзды «нарисованные», кран в Магазине. Настоящая версия
+(VPS + домен + настоящие звёзды) — позже, см. READY_TO_LAUNCH.md.
+
+## Запуск после перезагрузки Mac (3 команды)
+
+```bash
+deploy/alpha-up.sh                                              # фронт + стек + миграции + seed
+/opt/homebrew/opt/cloudflared/bin/cloudflared tunnel --url http://localhost:3000   # туннель
+```
+
+1. Туннель напечатает URL вида `https://…trycloudflare.com` — **он меняется при каждом
+   перезапуске туннеля**
+2. BotFather → твой бот → `/setmenubutton` → вставить этот URL
+3. Готово: друзья открывают бота → кнопка меню → игра
+
+Стоп: `Ctrl+C` в туннеле + `docker compose -f deploy/docker-compose.yml down`
+(данные в томах не теряются). Старт снова — `alpha-up.sh`.
+
+## Игра
+
+- 4 варианта: Фрукты (RICH — 8 игрушек, приз крупнее), Зверушки и Нейронки
+  (EASY — 5 из 8, угадать проще), Фигуры (NORM — приз у тройки лидеров)
+- Одна игрушка на раунд; докинуть выбранной можно, на других — нет
+- Ставка: клик по колонне → сумма → «Поддержать». Режимы меняются в админке
+
+## Звёзды в альфе
+
+- Подарок за первый вход — **1000**
+- Магазин → «Получить до 500», если баланс < 200, раз в сутки
+- Кнопка «+» в игре ведёт в Магазин (покупка настоящих звёзд выключена)
+
+## Админка
+
+`<туннель>/admin` — вход через Telegram. Твой ID должен быть в `ADMIN_TELEGRAM_IDS`:
+
+```bash
+echo "ADMIN_TELEGRAM_IDS=<твой_id>" >> deploy/.env
+ALLOW_DEV_AUTH=false docker compose -f deploy/docker-compose.yml up -d api
+```
+
+Умеет: вкл/выкл вариантов и игрушек, параметры раунда (окно, ротация, подиум,
+RTP), боты, флаги (платежи/кран/подарки — мгновенно, без деплоя), ивенты,
+аудит, статистика, force-finish зависшего раунда.
+
+## Бэкапы (ledger — это деньги)
+
+```bash
+deploy/backup.sh     # pg_dump → backups/, хранит 7 копий
+```
+Запускай раз в день. Восстановление: `cat backups/<файл> | docker compose exec -T postgres psql -U toys -d toys`.
+
+## Проверка живости
+
+`https://<туннель>/health/ready` → `{"status":"ok","checks":{"postgres":"ok"}}`.
+Логи: `docker compose -f deploy/docker-compose.yml logs --since 30m api worker`.
+
+## Известные нюансы
+
+- **URL туннеля меняется** при каждом перезапуске cloudflared → обнови menu button в BotFather
+- Постоянный домен появится на этапе VPS (см. READY_TO_LAUNCH.md)
+- Docker build падает с «Keychain Error» в фоновых процессах → собирать с изолированным
+  конфигом: `mkdir -p /tmp/docker-cfg && echo '{"auths":{},"cliPluginsExtraDirs":["'"$HOME"'/.docker/cli-plugins"]}' > /tmp/docker-cfg/config.json && DOCKER_HOST="unix://$HOME/.orbstack/run/docker.sock" docker --config /tmp/docker-cfg compose -f deploy/docker-compose.yml build api`
+- Локальная разработка на :5173 требует dev-входа: временно
+  `ALLOW_DEV_AUTH=true docker compose -f deploy/docker-compose.yml up -d api`
+
+## Переход на «настоящую» версию (когда альфа устаканится)
+
+1. VPS + домен, TLS; `stars_payments` → on в админке
+2. `TELEGRAM_WEBHOOK_SECRET` + setWebhook на бота
+3. Живой тест оплаты Stars (1–5 звёзд) на реальных деньгах
+4. Мониторинг (Grafana в full-профиле) и k6-дым (`deploy/k6/rounds.js`)
