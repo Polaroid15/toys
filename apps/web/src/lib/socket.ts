@@ -6,6 +6,13 @@ const BASE = import.meta.env.DEV ? "/" : "";
 
 let socket: Socket | null = null;
 
+/**
+ * Общий сокет приложения (не создаётся заново на каждый экран):
+ * — если соединение было закрыто (после disconnect) — reconnect;
+ * — каждый экран подписывает свой колбек и снимает его в onDestroy.
+ * Иначе после ухода в лобби и возврата сокет остаётся мёртвым —
+ * экран без событий выглядит «статичной картинкой».
+ */
 export function connectGameSocket(onEvent: (event: GameEvent) => void): Socket {
   if (!socket) {
     socket = io(BASE, {
@@ -15,9 +22,16 @@ export function connectGameSocket(onEvent: (event: GameEvent) => void): Socket {
       reconnectionDelayMax: 4000,
       transports: ["websocket", "polling"],
     });
-    socket.on("game:event", (event: GameEvent) => onEvent(event));
+  } else if (!socket.connected) {
+    socket.connect();
   }
+  socket.on("game:event", onEvent);
   return socket;
+}
+
+/** Отписать колбек экрана (соединение остаётся — оно общее). */
+export function offGameEvents(onEvent: (event: GameEvent) => void): void {
+  socket?.off("game:event", onEvent);
 }
 
 export function joinGameRoom(socket: Socket, slug: string): void {

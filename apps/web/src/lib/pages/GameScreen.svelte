@@ -3,7 +3,7 @@
   import { Coins, Users, WifiOff } from "lucide-svelte";
   import type { GameEvent, RoundDto } from "@toys/shared";
   import { ApiError, claimSecondChance, fetchActiveRound, fetchLastWinner, fetchMe, makeChoice, requestTopup } from "../api.js";
-  import { connectGameSocket, joinGameRoom, leaveGameRoom } from "../socket.js";
+  import { connectGameSocket, joinGameRoom, leaveGameRoom, offGameEvents } from "../socket.js";
   import { navigate } from "../router.js";
   import { hapticLight } from "../telegram.js";
 
@@ -114,7 +114,7 @@
       }
     })();
 
-    socket = connectGameSocket((event: GameEvent) => {
+    const onGameEvent = (event: GameEvent) => {
       if (event.type === "board" && event.round.gameSlug === slug) {
         round = event.round;
         offline = false;
@@ -159,7 +159,8 @@
       } else if (event.type === "balance") {
         balance = event.balance;
       }
-    });
+    };
+    socket = connectGameSocket(onGameEvent);
     joinGameRoom(socket, slug);
     socket.on("disconnect", () => (offline = true));
     socket.on("connect", () => {
@@ -170,14 +171,13 @@
     return () => {
       clearInterval(timer);
       if (socket) {
+        // сокет общий на приложение: только покидаем комнату и снимаем подписку
         leaveGameRoom(socket, slug);
+        offGameEvents(onGameEvent);
+        socket.off("disconnect");
+        socket.off("connect");
       }
     };
-  });
-
-  onDestroy(() => {
-    socket?.disconnect();
-    socket = null;
   });
 
   async function useSecondChance() {

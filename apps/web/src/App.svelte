@@ -113,7 +113,11 @@
       {#if route.page === "game"}
         <Lobby />
       {:else if route.page === "game-detail"}
-        <GameScreen slug={route.slug} />
+        <!-- key по slug: при переходе между играми экран пересоздаётся
+             (свежий board-запрос и подпись на комнату), иначе колонны застывают -->
+        {#key route.slug}
+          <GameScreen slug={route.slug} />
+        {/key}
       {:else if route.page === "leaderboard"}
         <Leaderboard />
       {:else if route.page === "shop"}
