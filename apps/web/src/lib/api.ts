@@ -128,6 +128,30 @@ export async function fetchActiveRound(slug: string): Promise<RoundDto | null> {
   return res.round;
 }
 
+export type AlphaStatus = {
+  faucetOn: boolean;
+  claimedToday: boolean;
+  threshold: number;
+  topUpTo: number;
+  balance: number;
+};
+
+export async function fetchAlphaStatus(): Promise<AlphaStatus> {
+  return call<AlphaStatus>("/alpha/status");
+}
+
+export async function claimAlphaStars(): Promise<{ amount: number; balance: number }> {
+  const res = await fetch(`${BASE}/alpha/claim`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${getToken()}` },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new ApiError(res.status, String(body.code ?? "error"), String(body.message ?? "ошибка"));
+  }
+  return body as { amount: number; balance: number };
+}
+
 export type LastWinner = { title: string; imageUrl: string };
 
 export async function fetchLastWinner(slug: string): Promise<LastWinner | null> {

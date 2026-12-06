@@ -1,6 +1,7 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import fastifyStatic from "@fastify/static";
+import rateLimit from "@fastify/rate-limit";
 import { Client, Connection } from "@temporalio/client";
 import type { ThemeResponse } from "@toys/shared";
 import { createDb } from "@toys/store";
@@ -8,6 +9,7 @@ import Fastify from "fastify";
 import { registerBotRoutes } from "./bot.js";
 import { env } from "./env.js";
 import { startOtel } from "./otel.js";
+import { registerAlphaRoutes } from "./routes/alpha.js";
 import { registerAdminRoutes } from "./routes/admin.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerDailyRoutes } from "./routes/daily.js";
@@ -79,7 +81,11 @@ function resolveContentDir(): string {
   return resolve(process.cwd(), "content");
 }
 
+// Глобальный лимит + строгий на auth/claim (в альфе — публичный туннель)
+await app.register(rateLimit, { global: true, max: 300, timeWindow: "1 minute" });
+
 registerAuthRoutes(app, db);
+registerAlphaRoutes(app, db);
 registerMeRoutes(app, db);
 registerGameRoutes(app, db);
 registerLeaderboardRoutes(app, db);
@@ -114,6 +120,22 @@ app.get("/health/ready", async () => {
 export async function temporal(): Promise<Client> {
   const connection = await Connection.connect({ address: env.TEMPORAL_ADDRESS });
   return new Client({ connection });
+}
+
+// Собранный фронт (альфа: один origin на всё) — env WEB_DIST, SPA-fallback
+const webDist = process.env.WEB_DIST;
+if (webDist && existsSync(webDist)) {
+  await app.register(fastifyStatic, { root: webDist, prefix: "/", decorateReply: false });
+  const indexHtml = readFileSync(resolve(webDist, "index.html"), "utf8");
+  const apiPrefixes = ["/games", "/auth", "/me", "/leaderboard", "/theme", "/seasonal", "/daily", "/second-chance", "/admin", "/bot", "/topup", "/alpha", "/health"];
+  app.setNotFoundHandler((req, reply) => {
+    if (req.method === "GET" && !apiPrefixes.some((p) => req.url === p || req.url.startsWith(`${p}/`) || req.url.startsWith(`${p}?`))) {
+      return reply.type("text/html; charset=utf-8").send(indexHtml);
+    }
+    return reply.code(404).send({ code: "not_found", message: "route not found" });
+  });
+} else {
+  app.log.warn("WEB_DIST not set — фронт раздаётся отдельно (dev 5173)");
 }
 
 const sockets = await setupSockets(app.server);

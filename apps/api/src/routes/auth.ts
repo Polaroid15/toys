@@ -34,7 +34,10 @@ const DevAuthBody = z.object({
 });
 
 export function registerAuthRoutes(app: FastifyInstance, db: Db): void {
-  app.post("/auth/telegram", async (req, reply) => {
+  app.post(
+    "/auth/telegram",
+    { config: { rateLimit: { max: 10, timeWindow: "1 hour" } } },
+    async (req, reply) => {
     if (!env.TELEGRAM_BOT_TOKEN) {
       return reply.code(503).send({
         code: "telegram_unavailable",
@@ -71,11 +74,15 @@ export function registerAuthRoutes(app: FastifyInstance, db: Db): void {
       if (err instanceof AuthError) {
         return reply.code(401).send({ code: "auth_failed", message: err.message });
       }
-      throw err;
-    }
-  });
+        throw err;
+      }
+    },
+  );
 
-  app.post("/auth/dev", async (req, reply) => {
+  app.post(
+    "/auth/dev",
+    { config: { rateLimit: { max: 10, timeWindow: "1 hour" } } },
+    async (req, reply) => {
     if (!env.ALLOW_DEV_AUTH) {
       return reply.code(404).send({ code: "not_found", message: "not available" });
     }
@@ -94,8 +101,9 @@ export function registerAuthRoutes(app: FastifyInstance, db: Db): void {
       username: customer.username,
       isAdmin: admin === true || env.ADMIN_TELEGRAM_IDS.includes(telegramUserId),
     });
-    return { token };
-  });
+      return { token };
+    },
+  );
 }
 
 /** Стартовый подарок 1000 звёзд — один на клиента, за первую запись в журнал. */

@@ -211,8 +211,8 @@
       window.open(res.url, "_blank");
     } catch (err) {
       if (err instanceof ApiError && err.status === 503) {
-        lastWinBanner = { title: "Пополнение скоро появится", subtitle: "Магазин в разработке" };
-        setTimeout(() => (lastWinBanner = null), 3000);
+        // альфа: реальные платежи выключены — кран звёзд в магазине
+        navigate("/shop");
       }
     }
   }

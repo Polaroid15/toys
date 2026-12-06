@@ -1,6 +1,6 @@
 import type { Client } from "@temporalio/client";
 import type { Db } from "@toys/store";
-import { customers } from "@toys/store";
+import { customers, featureFlags } from "@toys/store";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -136,8 +136,20 @@ export function registerBotRoutes(
     return reply.send({ ok: true });
   });
 
-  // Пополнение звёзд из Mini App: ссылка на Stars-инвойс
+  // Пополнение звёзд из Mini App: ссылка на Stars-инвойс.
+  // Альфа: флаг stars_payments выключен — реальные платежи закрыты.
   app.post("/topup", { preHandler: requireAuth }, async (req, reply) => {
+    const paymentsFlag = await db
+      .select({ isEnabled: featureFlags.isEnabled })
+      .from(featureFlags)
+      .where(eq(featureFlags.code, "stars_payments"))
+      .limit(1);
+    if (!paymentsFlag[0]?.isEnabled) {
+      return reply.code(503).send({
+        code: "payments_disabled",
+        message: "Альфа-версия: звёзды начисляются бесплатно в магазине",
+      });
+    }
     if (!botAvailable()) {
       return reply
         .code(503)
