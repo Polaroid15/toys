@@ -85,6 +85,27 @@ body {
     linear-gradient(225deg, rgba(255, 194, 75, 0.08) 0 18px, transparent 19px);
 }
 
+/* Живой фон: медленно плывущие цветные пятна поверх картинки/градиента */
+@keyframes drift {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(60px, 40px) scale(1.12); }
+  66% { transform: translate(-40px, 70px) scale(0.94); }
+}
+.drift-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(46px);
+  animation: drift 26s ease-in-out infinite;
+}
+
+/* Трек поверх фона варианта: полупрозрачное стекло, без своего паттерна */
+.race-track--clear {
+  background-color: rgba(255, 255, 255, 0.42);
+  background-image: none;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
 /* Читаемость текста поверх любого фона: тонкая обводка (paint-order: stroke) */
 .txt-stroke {
   paint-order: stroke fill;

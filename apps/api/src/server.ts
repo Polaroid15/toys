@@ -44,6 +44,30 @@ if (existsSync(contentDir)) {
   app.log.warn(`content dir not found: ${contentDir}`);
 }
 
+// Загруженные фоны вариантов (rw): UPLOADS_DIR/<slug>/background.jpg
+const uploadsDir = resolveUploadsDir();
+if (existsSync(uploadsDir)) {
+  await app.register(fastifyStatic, {
+    root: uploadsDir,
+    prefix: "/uploads/",
+    decorateReply: false,
+    maxAge: "5m",
+  });
+} else {
+  app.log.warn(`uploads dir not found: ${uploadsDir}`);
+}
+
+function resolveUploadsDir(): string {
+  if (process.env.UPLOADS_DIR) {
+    return process.env.UPLOADS_DIR;
+  }
+  const fromApps = resolve(process.cwd(), "../../uploads");
+  if (existsSync(fromApps)) {
+    return fromApps;
+  }
+  return resolve(process.cwd(), "uploads");
+}
+
 function resolveContentDir(): string {
   if (process.env.CONTENT_DIR) {
     return process.env.CONTENT_DIR;

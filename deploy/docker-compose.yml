@@ -92,12 +92,14 @@ services:
       <<: *api-env
       PORT: 3000
       CONTENT_DIR: /toys/content
+      UPLOADS_DIR: /toys/uploads
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-local-dev}
     ports:
       - "3000:3000"
     volumes:
-      - ../content:/toys/content:ro   # контент ивентов/вариантов — без пересборки образа
+      - ../content:/toys/content:ro       # контент ивентов/вариантов — без пересборки образа
+      - ../uploads:/toys/uploads          # загруженные фоны вариантов (rw)
     command: ["pnpm", "--filter", "@toys/api", "start"]
 
   worker:

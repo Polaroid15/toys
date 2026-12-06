@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { RoundConfig } from "@toys/shared";
+  import { canvasToJpegBase64, loadImage, smartCrop, type FocusPoint } from "./lib/smartCrop.js";
 
   const BASE = import.meta.env.DEV ? "/api" : "";
   const TOKEN_KEY = "toys_admin_token";
@@ -12,6 +13,7 @@
     isActive: boolean;
     config: RoundConfig | null;
     previewImage: string | null;
+    theme: { assets?: Record<string, string> } | null;
   };
   type Toy = { id: number; gameId: string; title: string; imageUrl: string; isAvailable: boolean };
   type AuditEntry = { id: number; adminTelegramId: string; action: string; payload: unknown; createdAt: string };
@@ -114,6 +116,7 @@
     botSettings = await api<{ bots: BotSettings }>(`/admin/games/${selectedSlug}/bots`).then((r) => r.bots);
     const g = games?.find((x) => x.slug === selectedSlug);
     cfg = g?.config ? { ...g.config } : null;
+    currentBackground = g?.theme?.assets?.background ?? null;
     cfgSaved = "";
   }
 
@@ -199,6 +202,82 @@
     });
     await loadAll();
   }
+
+  // ── Фон варианта: умный кроп (smartCrop) → POST base64 ──
+  let bgImg: HTMLImageElement | null = null;
+  let bgAutoFocus: FocusPoint | null = null;
+  let bgFocusManual: FocusPoint | null = null;
+  let bgCanvas: HTMLCanvasElement | undefined = $state(undefined);
+  let bgBusy = $state(false);
+  let bgNote = $state("");
+  let currentBackground = $state<string | null>(null);
+
+  async function onBackgroundFile(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    bgFocusManual = null;
+    bgNote = "";
+    bgImg = await loadImage(file);
+    const { canvas, autoFocus } = smartCrop(bgImg, 780, 1400);
+    bgAutoFocus = autoFocus;
+    drawPreview(195, 350);
+    input.value = "";
+  }
+
+  function drawPreview(w: number, h: number): void {
+    const canvas = bgCanvas;
+    if (!canvas || !bgImg) return;
+    canvas.width = w;
+    canvas.height = h;
+    const { canvas: cropped } = smartCrop(bgImg, 780, 1400, bgFocusManual ?? bgAutoFocus ?? undefined);
+    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    ctx.drawImage(cropped, 0, 0, w, h);
+  }
+
+  function onPreviewClick(event: MouseEvent): void {
+    if (!bgImg) return;
+    const canvas = event.currentTarget as HTMLCanvasElement;
+    const rect = canvas.getBoundingClientRect();
+    bgFocusManual = {
+      x: (event.clientX - rect.left) / rect.width,
+      y: (event.clientY - rect.top) / rect.height,
+    };
+    drawPreview(195, 350);
+  }
+
+  async function uploadBackground() {
+    if (!selectedSlug || !bgImg || bgBusy) return;
+    bgBusy = true;
+    try {
+      const { canvas } = smartCrop(bgImg, 780, 1400, bgFocusManual ?? bgAutoFocus ?? undefined);
+      await api(`/admin/games/${selectedSlug}/background`, {
+        method: "POST",
+        body: JSON.stringify({ dataBase64: canvasToJpegBase64(canvas) }),
+      });
+      bgNote = "Фон загружен";
+      await loadGameContext();
+    } catch (err) {
+      bgNote = err instanceof Error ? err.message : "ошибка загрузки";
+    } finally {
+      bgBusy = false;
+    }
+  }
+
+  async function removeBackground() {
+    if (!selectedSlug || bgBusy) return;
+    bgBusy = true;
+    try {
+      await api(`/admin/games/${selectedSlug}/background`, { method: "DELETE" });
+      bgImg = null;
+      bgFocusManual = null;
+      bgNote = "Фон убран";
+      await loadGameContext();
+    } finally {
+      bgBusy = false;
+    }
+  }
+
 
   function downloadCsv() {
     if (!stats) return;
@@ -488,6 +567,50 @@
         {:else}
           <p class="text-xs text-text-dim">Выбери вариант выше.</p>
         {/if}
+
+        <h3 class="mt-6 mb-1 text-sm font-semibold">Фон игрового экрана</h3>
+        <p class="mb-2 text-xs text-text-dim">
+          Любая картинка → умный кроп под вертикальный экран (780×1400): кадр берётся вокруг самой
+          «детальной» части. Клик по превью задаёт фокус вручную; до загрузки показывается сгенерированный фон варианта.
+          {#if currentBackground}<span class="text-brand">Сейчас: {currentBackground}</span>{/if}
+        </p>
+        <div class="flex items-start gap-4">
+          <canvas
+            bind:this={bgCanvas}
+            class="h-[350px] w-[195px] cursor-pointer rounded-xl border border-surface-raised bg-surface-raised object-cover"
+            class:hidden={!bgImg}
+            onclick={onPreviewClick}
+          ></canvas>
+          <div class="flex flex-col gap-2">
+            <input type="file" accept="image/jpeg,image/png" class="text-xs" onchange={onBackgroundFile} />
+            <div class="flex gap-2">
+              <button
+                type="button"
+                class="rounded-xl bg-brand px-4 py-1.5 text-xs font-semibold text-bg disabled:opacity-40 {bgBusy ? '' : 'hover:opacity-90'}"
+                disabled={!bgImg || bgBusy}
+                onclick={uploadBackground}
+              >
+                {bgBusy ? "Секунду…" : "Загрузить фон"}
+              </button>
+              {#if currentBackground}
+                <button
+                  type="button"
+                  class="rounded-xl bg-surface-raised px-3 py-1.5 text-xs text-text-dim"
+                  disabled={bgBusy}
+                  onclick={removeBackground}
+                >
+                  Убрать
+                </button>
+              {/if}
+            </div>
+            {#if bgImg}
+              <span class="text-[10px] text-text-dim">
+                фокус: {bgFocusManual ? "ручной" : "авто"} · клик по превью меняет
+              </span>
+            {/if}
+            {#if bgNote}<span class="text-xs text-brand">{bgNote}</span>{/if}
+          </div>
+        </div>
       </section>
 
       <section>

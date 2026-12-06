@@ -16,6 +16,9 @@ import {
   rounds,
   seasonalEvents,
 } from "@toys/store";
+import { existsSync } from "node:fs";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { desc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -474,6 +477,55 @@ export function registerSeasonalAdminRoutes(
     await audit(db, req, "round.force_finish", { id, ...result });
     return result;
   });
+
+
+  const BackgroundBody = z.object({
+    /** data URL jpeg/png от админ-кропа */
+    dataBase64: z.string().startsWith("data:image/").max(2_800_000),
+  });
+
+  app.post("/admin/games/:slug/background", { preHandler: requireAdmin }, async (req, reply) => {
+    const { slug } = req.params as { slug: string };
+    const body = BackgroundBody.parse(req.body);
+    const gameId = await gameIdBySlug(db, slug);
+    if (!gameId) {
+      return reply.code(404).send({ code: "not_found", message: "game not found" });
+    }
+    const base64 = body.dataBase64.slice(body.dataBase64.indexOf(",") + 1);
+    const buffer = Buffer.from(base64, "base64");
+    if (buffer.length === 0) {
+      return reply.code(400).send({ code: "invalid_request", message: "пустой файл" });
+    }
+    const dir = resolveBackgroundDir();
+    const toyDir = resolve(dir, slug);
+    await mkdir(toyDir, { recursive: true });
+    const url = `/uploads/${slug}/background.jpg`;
+    await writeFile(resolve(toyDir, "background.jpg"), buffer);
+
+    // фон живёт в theme.assets.background (ThemeSchema.assets — record)
+    const rows = await db.select({ theme: games.theme }).from(games).where(eq(games.id, gameId));
+    const theme = (rows[0]?.theme as { assets?: Record<string, string> } | null) ?? {};
+    const nextTheme = { ...theme, assets: { ...(theme.assets ?? {}), background: url } };
+    await db.update(games).set({ theme: nextTheme }).where(eq(games.id, gameId));
+    await audit(db, req, "background.upload", { slug, url, bytes: buffer.length });
+    return { url };
+  });
+
+  app.delete("/admin/games/:slug/background", { preHandler: requireAdmin }, async (req, reply) => {
+    const { slug } = req.params as { slug: string };
+    const gameId = await gameIdBySlug(db, slug);
+    if (!gameId) {
+      return reply.code(404).send({ code: "not_found", message: "game not found" });
+    }
+    await rm(resolve(resolveBackgroundDir(), slug, "background.jpg"), { force: true });
+    const rows = await db.select({ theme: games.theme }).from(games).where(eq(games.id, gameId));
+    const theme = (rows[0]?.theme as { assets?: Record<string, string> } | null) ?? {};
+    const nextAssets = { ...(theme.assets ?? {}) };
+    delete nextAssets.background;
+    await db.update(games).set({ theme: { ...theme, assets: nextAssets } }).where(eq(games.id, gameId));
+    await audit(db, req, "background.remove", { slug });
+    return { ok: true };
+  });
 }
 
 function clientHandle(temporal: () => Promise<Client>, workflowId: string) {
@@ -515,6 +567,18 @@ async function startSeasonalWorkflow(
       throw err;
     }
   }
+
+}
+
+function resolveBackgroundDir(): string {
+  if (process.env.UPLOADS_DIR) {
+    return process.env.UPLOADS_DIR;
+  }
+  const fromApps = resolve(process.cwd(), "../../uploads");
+  if (existsSync(fromApps)) {
+    return fromApps;
+  }
+  return resolve(process.cwd(), "uploads");
 }
 
 async function gameIdBySlug(db: Db, slug: string): Promise<string | null> {

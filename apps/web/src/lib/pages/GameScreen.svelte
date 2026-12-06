@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { Coins, Users, WifiOff } from "lucide-svelte";
-  import type { GameEvent, RoundDto } from "@toys/shared";
-  import { ApiError, claimSecondChance, fetchActiveRound, fetchLastWinner, fetchMe, makeChoice, requestTopup } from "../api.js";
+  import type { GameDto, GameEvent, RoundDto } from "@toys/shared";
+  import { ApiError, claimSecondChance, fetchActiveRound, fetchGames, fetchLastWinner, fetchMe, makeChoice, requestTopup } from "../api.js";
   import { connectGameSocket, joinGameRoom, leaveGameRoom, offGameEvents } from "../socket.js";
   import { navigate } from "../router.js";
   import { hapticLight } from "../telegram.js";
@@ -21,6 +21,8 @@
   let offline = $state(false);
   let lastWinBanner: { title: string; subtitle: string } | null = $state(null);
   let lastWinner = $state<{ title: string; imageUrl: string } | null>(null);
+  // фон варианта: загруженный в админке или сгенерированный по умолчанию
+  let backgroundUrl = $state<string | null>(null);
   let secondChanceRoundId: number | null = $state(null);
   let secondChanceBusy = $state(false);
   let now = $state(Date.now());
@@ -111,6 +113,13 @@
         }
       } catch {
         /* нет завершённых раундов — покажем «—» */
+      }
+      try {
+        const games = await fetchGames();
+        const game = games.find((g: GameDto) => g.slug === slug);
+        backgroundUrl = game?.theme?.assets?.background ?? `/content/variants/${slug}/background.svg`;
+      } catch {
+        backgroundUrl = `/content/variants/${slug}/background.svg`;
       }
     })();
 
@@ -255,6 +264,17 @@
   </div>
 </div>
 
+{#if backgroundUrl}
+  <!-- Фон варианта: cover + мягкое затемнение для читаемости + живые пятна -->
+  <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+    <img src={backgroundUrl} alt="" class="h-full w-full object-cover" />
+    <div class="absolute inset-0 bg-gradient-to-b from-bg/55 via-bg/25 to-bg/75"></div>
+    <div class="drift-blob bg-brand/20" style="width: 340px; height: 340px; top: -60px; left: -80px;"></div>
+    <div class="drift-blob bg-accent/15" style="width: 300px; height: 300px; bottom: 12%; right: -90px; animation-delay: -10s;"></div>
+    <div class="drift-blob bg-sunny/15" style="width: 260px; height: 260px; bottom: -70px; left: 18%; animation-delay: -20s;"></div>
+  </div>
+{/if}
+
 {#if offline}
   <div class="mb-3 flex items-center justify-center gap-2 rounded-xl bg-surface py-2 text-xs text-text-dim">
     <WifiOff size={14} strokeWidth={1.5} />
@@ -320,7 +340,7 @@
     </div>
   </div>
 
-  <div class="race-track relative rounded-[28px] border border-white bg-surface p-3 shadow-card">
+  <div class="race-track relative rounded-[28px] border border-white/60 {backgroundUrl ? 'race-track--clear' : ''} p-3 shadow-card">
     <div class="mb-3 flex items-center justify-between rounded-full bg-white/80 px-4 py-2 text-sm">
       <!-- жёсткий тёмный + обводка: плашка белая, а text-text тема может перекрасить в светлый -->
       <span class="txt-stroke font-bold text-[#17323a]">Призовой фонд</span>

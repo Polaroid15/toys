@@ -159,6 +159,54 @@ for (const variant of VARIANTS) {
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" fill="none"><rect width="140" height="140" rx="24" fill="#13262A"/>\n${cells}\n</svg>`,
   );
 
-  console.log(`✓ ${variant.slug}: ${variant.set.length} игрушек + preview`);
+  // Фон игрового экрана (по умолчанию; перекрывается загрузкой в админке)
+  writeFileSync(join(dir, "background.svg"), backgroundSvg(variant.slug));
+
+  console.log(`✓ ${variant.slug}: ${variant.set.length} игрушек + preview + background`);
 }
 console.log("Готово.");
+
+/** Пастельные фоны per вариант: вертикальный кадр 780×1400, композиция своя у каждого. */
+function backgroundSvg(slug) {
+  const dots = (n, colors, r) =>
+    Array.from({ length: n }, (_, i) => {
+      const x = 60 + Math.random() * 660;
+      const y = 60 + Math.random() * 1280;
+      const c = colors[i % colors.length];
+      const rr = r + Math.random() * r;
+      return `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${rr.toFixed(0)}" fill="${c}" opacity="0.5"/>`;
+    }).join("\n");
+  const wave = (color, amp, y0, op) => {
+    let d = `M0 ${y0}`;
+    for (let x = 0; x <= 780; x += 60) d += ` Q ${x + 30} ${y0 - amp} ${x + 60} ${y0}`;
+    return `<path d="${d} V1400 H0 Z" fill="${color}" opacity="${op}"/>`;
+  };
+  const bodies = {
+    fruits: `<rect width="780" height="1400" fill="#FFF4E8"/>${dots(18, ["#FFD9A8", "#FFB08A", "#FFE9C7", "#F56D3D33"], 34)}
+      <circle cx="120" cy="1180" r="180" fill="#FFC24B" opacity="0.25"/><circle cx="660" cy="220" r="150" fill="#FF8A5C" opacity="0.22"/>`,
+    animals: `<rect width="780" height="1400" fill="#EAF7EE"/>${wave("#CDEBD8", 60, 320, 0.7)}${wave("#B8DCC6", 80, 700, 0.6)}${wave("#DFF2E5", 70, 1080, 0.8)}
+      ${dots(14, ["#7AC79655", "#A5D8B755"], 40)}`,
+    shapes: `<rect width="780" height="1400" fill="#EEF0FA"/>
+      ${Array.from({ length: 14 }, (_, i) => {
+        const x = 70 + Math.random() * 640, y = 80 + Math.random() * 1240, s = 40 + Math.random() * 70;
+        const c = ["#B8A7E244", "#5CC8F744", "#FFC24B44", "#FF8A5C33"][i % 4];
+        const shape = i % 3 === 0
+          ? `<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="14" fill="${c}" transform="rotate(${Math.random() * 40 - 20} ${x} ${y})"/>`
+          : i % 3 === 1
+            ? `<circle cx="${x}" cy="${y}" r="${s / 2}" fill="${c}"/>`
+            : `<polygon points="${x},${y - s / 2} ${x + s / 2},${y + s / 2} ${x - s / 2},${y + s / 2}" fill="${c}"/>`;
+        return shape;
+      }).join("\n")}`,
+    neuralogo: `<rect width="780" height="1400" fill="#EEF9FA"/>
+      ${Array.from({ length: 16 }, () => {
+        const x = 50 + Math.random() * 680, y = 60 + Math.random() * 1280, r = 10 + Math.random() * 26;
+        return `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r.toFixed(0)}" fill="#2FA8B533"/><circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${(r / 2.2).toFixed(0)}" fill="#7AC79644"/>`;
+      }).join("\n")}
+      ${Array.from({ length: 12 }, () => {
+        const x1 = 50 + Math.random() * 680, y1 = 60 + Math.random() * 1280;
+        const x2 = x1 + (Math.random() * 300 - 150), y2 = y1 + (Math.random() * 300 - 150);
+        return `<line x1="${x1.toFixed(0)}" y1="${y1.toFixed(0)}" x2="${x2.toFixed(0)}" y2="${y2.toFixed(0)}" stroke="#2FA8B522" stroke-width="2"/>`;
+      }).join("\n")}`,
+  };
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 1400" preserveAspectRatio="xMidYMid slice">${bodies[slug] ?? bodies.fruits}\n</svg>`;
+}
