@@ -284,7 +284,13 @@
 </script>
 
 <div class="mb-3 flex items-center justify-between">
-  <button type="button" class="text-sm text-text-dim" onclick={() => navigate("/game")}>← Варианты</button>
+  <button
+    type="button"
+    class="flex h-10 items-center gap-1 rounded-full border border-surface-raised bg-surface/90 px-3.5 text-sm font-semibold text-text shadow-sm transition-colors hover:bg-surface active:bg-surface-raised"
+    onclick={() => navigate("/game")}
+  >
+    <span aria-hidden="true">←</span> Варианты
+  </button>
   <div class="flex items-center gap-1.5">
     <div class="flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-sm font-semibold">
       <Coins size={16} strokeWidth={1.5} class="text-brand" />

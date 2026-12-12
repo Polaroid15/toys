@@ -51,14 +51,12 @@
   }
 </script>
 
-<h1 class="mb-4 text-xl font-semibold">Профиль</h1>
-
 {#if error}
   <p class="text-sm text-red-400">{error}</p>
 {:else if !me}
   <div class="h-40 animate-pulse rounded-2xl bg-surface" />
 {:else}
-  <div class="flex flex-col gap-4">
+  <div class="flex flex-col gap-3">
     <div class="flex items-center gap-3 rounded-2xl border border-surface-raised bg-surface p-4">
       <div class="flex h-12 w-12 items-center justify-center rounded-full bg-brand/15 text-brand">
         <UserRound size={24} strokeWidth={1.5} />
@@ -71,59 +69,57 @@
       </div>
     </div>
 
-    <label class="flex flex-col gap-1.5 rounded-2xl border border-surface-raised bg-surface p-4">
-      <span class="text-xs text-text-dim">Имя — любое, меняй когда хочешь</span>
-      <input
-        class="bg-transparent outline-none placeholder:text-text-dim"
-        placeholder="Как тебя звать?"
-        bind:value={name}
-        maxlength={32}
-      />
-    </label>
-
-    <button
-      type="button"
-      onclick={save}
-      disabled={saving || name.trim().length < 2}
-      class="rounded-full bg-brand px-4 py-2.5 text-sm font-semibold text-bg
-        {saving || name.trim().length < 2 ? 'opacity-40' : 'active:bg-brand-strong'}"
-    >
-      {message || "Сохранить"}
-    </button>
-
-    <button
-      type="button"
-      class="flex w-full items-center justify-between rounded-2xl border border-surface-raised bg-surface p-4"
-      onclick={() => navigate("/profile/referrals")}
-    >
-      <span class="text-sm">Рефералы</span>
-      <Gift size={16} strokeWidth={1.5} class="text-brand" />
-    </button>
-  </div>
-
-  <div class="flex w-full items-center justify-between rounded-2xl border border-surface-raised bg-surface p-4">
-    <div>
-      <div class="text-sm">Напоминания</div>
-      <div class="text-xs text-text-dim">Стрик под угрозой, квесты, сюрпризы</div>
+    <div class="rounded-2xl border border-surface-raised bg-surface p-4">
+      <label class="flex flex-col gap-1.5">
+        <span class="text-xs text-text-dim">Имя — любое, меняй когда хочешь</span>
+        <input
+          class="bg-transparent outline-none placeholder:text-text-dim"
+          placeholder="Как тебя звать?"
+          bind:value={name}
+          maxlength={32}
+        />
+      </label>
+      <button
+        type="button"
+        onclick={save}
+        disabled={saving || name.trim().length < 2}
+        class="mt-3 w-full rounded-full bg-brand py-2.5 text-sm font-semibold text-bg
+          {saving || name.trim().length < 2 ? 'opacity-40' : 'active:bg-brand-strong'}"
+      >
+        {message || "Сохранить"}
+      </button>
     </div>
-    <button
-      type="button"
-      class="relative h-6 w-11 rounded-full transition-colors {remindersOn ? 'bg-brand' : 'bg-surface-raised'}"
-      onclick={toggleReminders}
-      aria-label="Напоминания"
-    >
-      <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all {remindersOn ? 'left-[22px]' : 'left-0.5'}"></span>
-    </button>
-  </div>
 
-  <div class="mt-6 rounded-xl border border-surface-raised bg-surface p-3 text-[11px] leading-snug text-text-dim">
-    Кэпсы — игровая валюта Toys. Выдаются бесплатно, не являются Telegram Stars,
-    не покупаются и не выводятся. Игра для лиц 18+.
-    <a class="text-brand underline" href="/legal/terms-ru.md" target="_blank" rel="noreferrer">Соглашение</a>
-  </div>
-  <div class="mt-6 rounded-xl border border-surface-raised bg-surface p-3 text-[11px] leading-snug text-text-dim">
-    Кэпсы — игровая валюта Toys. Выдаются бесплатно, не являются Telegram Stars,
-    не покупаются и не выводятся. Игра для лиц 18+.
-    <a class="text-brand underline" href="/legal/terms-ru.md" target="_blank" rel="noreferrer">Соглашение</a>
+    <div class="flex flex-col gap-3">
+      <button
+        type="button"
+        class="flex w-full items-center justify-between rounded-2xl border border-surface-raised bg-surface p-4"
+        onclick={() => navigate("/profile/referrals")}
+      >
+        <span class="text-sm">Рефералы</span>
+        <Gift size={16} strokeWidth={1.5} class="text-brand" />
+      </button>
+
+      <div class="flex w-full items-center justify-between rounded-2xl border border-surface-raised bg-surface p-4">
+        <div>
+          <div class="text-sm">Напоминания</div>
+          <div class="text-xs text-text-dim">Стрик под угрозой, квесты, сюрпризы</div>
+        </div>
+        <button
+          type="button"
+          class="relative h-6 w-11 shrink-0 rounded-full transition-colors {remindersOn ? 'bg-brand' : 'bg-surface-raised'}"
+          onclick={toggleReminders}
+          aria-label="Напоминания"
+        >
+          <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all {remindersOn ? 'left-[22px]' : 'left-0.5'}"></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="rounded-xl border border-surface-raised bg-surface p-3 text-[11px] leading-snug text-text-dim">
+      Кэпсы — игровая валюта Toys. Выдаются бесплатно, не являются Telegram Stars,
+      не покупаются и не выводятся. Игра для лиц 18+.
+      <a class="text-brand underline" href="/legal/terms-ru.md" target="_blank" rel="noreferrer">Соглашение</a>
+    </div>
   </div>
 {/if}
