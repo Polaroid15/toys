@@ -51,7 +51,7 @@
     giftBusy = true;
     try {
       const res = await claimGift();
-      giftMessage = `+${res.amount} звёзд!`;
+      giftMessage = `+${res.amount} кэпсов!`;
       gift = gift ? { ...gift, active: false } : null;
       hapticLight();
     } catch (err) {
@@ -95,7 +95,7 @@
         <div class="mb-3 flex items-center justify-between rounded-2xl border border-brand/40 bg-brand/10 p-3">
           <div class="text-sm">
             <div class="font-semibold text-brand">Подарок дня</div>
-            <div class="text-xs text-text-dim">+{gift.amount} звёзд — забирай бесплатно</div>
+            <div class="text-xs text-text-dim">+{gift.amount} кэпсов — забирай бесплатно</div>
           </div>
           <button
             type="button"

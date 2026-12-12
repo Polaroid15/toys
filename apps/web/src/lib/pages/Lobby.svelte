@@ -57,7 +57,7 @@
     <div>
       <div class="text-sm font-semibold text-brand">Награда за вход · день {(daily.streak ?? 0) + 1}</div>
       <div class="text-xs text-text-dim">
-        {daily.claimedToday ? `Завтра: +${daily.nextAmount} звёзд` : `Сегодня: +${daily.nextAmount} звёзд`}
+        {daily.claimedToday ? `Завтра: +${daily.nextAmount} кэпсов` : `Сегодня: +${daily.nextAmount} кэпсов`}
       </div>
     </div>
     <button

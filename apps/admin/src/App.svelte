@@ -495,12 +495,12 @@
               <span class="text-[10px] leading-tight">0–60 · тишина после гонки</span>
             </label>
             <label class="flex flex-col gap-1 text-xs text-text-dim">
-              Мин. поддержка, звёзд
+              Мин. поддержка, кэпсов
               <input type="number" min="1" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.minChoice} />
               <span class="text-[10px] leading-tight">минимум 1</span>
             </label>
             <label class="flex flex-col gap-1 text-xs text-text-dim">
-              Макс. поддержка, звёзд
+              Макс. поддержка, кэпсов
               <input type="number" min="1" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.maxChoice} />
               <span class="text-[10px] leading-tight">потолок одного прогноза</span>
             </label>
@@ -552,18 +552,18 @@
               <input type="number" class="w-20 rounded-xl border border-surface bg-transparent p-1.5 text-sm text-text outline-none" bind:value={botSettings.botsCount} min="0" max="50" />
             </label>
             <label class="flex flex-col gap-0.5 text-xs text-text-dim">
-              поддержка от, звёзд
+              поддержка от, кэпсов
               <input type="number" class="w-20 rounded-xl border border-surface bg-transparent p-1.5 text-sm text-text outline-none" bind:value={botSettings.amountMin} min="1" />
             </label>
             <label class="flex flex-col gap-0.5 text-xs text-text-dim">
-              до, звёзд
+              до, кэпсов
               <input type="number" class="w-20 rounded-xl border border-surface bg-transparent p-1.5 text-sm text-text outline-none" bind:value={botSettings.amountMax} min="1" />
             </label>
             <button type="button" class="rounded-xl bg-brand px-4 py-1.5 text-xs font-semibold text-bg" onclick={saveBots}>
               Сохранить
             </button>
           </div>
-          <p class="text-xs text-text-dim">Рекомендация на старте: 10 ботов × 10–100 звёзд.</p>
+          <p class="text-xs text-text-dim">Рекомендация на старте: 10 ботов × 10–100 кэпсов.</p>
         {:else}
           <p class="text-xs text-text-dim">Выбери вариант выше.</p>
         {/if}
@@ -616,7 +616,7 @@
       <section>
         <h2 class="mb-1 text-lg font-medium">Корректировка баланса</h2>
         <p class="mb-2 text-xs text-text-dim">
-          Ручное начисление (+) или списание (−) звёзд игроку. Причина обязательна — действие сразу попадёт в audit log.
+          Ручное начисление (+) или списание (−) кэпсов игроку. Причина обязательна — действие сразу попадёт в audit log.
         </p>
         <div class="flex flex-wrap gap-2">
           <input class="min-w-56 flex-1 rounded-xl border border-surface bg-transparent p-2 text-sm outline-none" placeholder="customerId (uuid)" bind:value={adjustCustomerId} />
@@ -677,15 +677,15 @@
             CSV
           </button>
         </h2>
-        <p class="mb-2 text-xs text-text-dim">Сводка по суткам: игроки, выборы, звёзды. Итоги за день подводятся в 00:10 UTC.</p>
+        <p class="mb-2 text-xs text-text-dim">Сводка по суткам: игроки, выборы, кэпсовы. Итоги за день подводятся в 00:10 UTC.</p>
         {#if stats && stats.length > 0}
           <div class="mb-2 flex text-xs text-text-dim">
             <span class="w-24">день</span>
             <span class="w-16">DAU</span>
             <span class="w-20">новые</span>
             <span class="w-24">выборы</span>
-            <span class="w-24">звёзды в</span>
-            <span class="w-24">звёзды из</span>
+            <span class="w-24">кэпсовы в</span>
+            <span class="w-24">кэпсовы из</span>
           </div>
           {#each stats as row (row.day)}
             <div class="mb-1 flex items-center text-xs">
@@ -739,7 +739,7 @@
       <section>
         <h2 class="mb-1 text-lg font-medium">Раунды (последние)</h2>
         <p class="mb-2 text-xs text-text-dim">
-          Активные и недавние раунды. «force-finish» завершает зависший раунд сейчас и возвращает звёзды за незавершённые выборы игроков.
+          Активные и недавние раунды. «force-finish» завершает зависший раунд сейчас и возвращает кэпсовы за незавершённые выборы игроков.
         </p>
         <div class="flex flex-col gap-1">
           {#if rounds}

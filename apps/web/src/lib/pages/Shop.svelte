@@ -21,7 +21,7 @@
     claiming = true;
     try {
       const res = await claimAlphaStars();
-      claimedNote = `+${res.amount} звёзд — баланс ${res.balance}`;
+      claimedNote = `+${res.amount} кэпсов — баланс ${res.balance}`;
       alpha = alpha ? { ...alpha, claimedToday: true, balance: res.balance } : alpha;
     } catch (err) {
       claimedNote = err instanceof Error ? err.message : "не вышло";
@@ -40,14 +40,14 @@
 
 {#if alpha?.faucetOn}
   <div class="mb-4 rounded-2xl border border-sunny/60 bg-sunny/10 p-4">
-    <div class="text-sm font-semibold">Альфа-версия · звёзды нарисованные</div>
+    <div class="text-sm font-semibold">Альфа-версия · кэпсовы нарисованные</div>
     <div class="mt-0.5 text-xs text-text-dim">
       {#if alpha.claimedToday}
         Сегодня уже получено — приходи завтра.
       {:else if alpha.balance >= alpha.threshold}
-        Звёзд хватает — играй! Кран выручает, когда баланс падает ниже {alpha.threshold}.
+        Кэпсов хватает — играй! Кран выручает, когда баланс падает ниже {alpha.threshold}.
       {:else}
-        Баланс ниже {alpha.threshold} — поддержим до {alpha.topUpTo} звёзд. Раз в сутки.
+        Баланс ниже {alpha.threshold} — поддержим до {alpha.topUpTo} кэпсов. Раз в сутки.
       {/if}
     </div>
     <button
@@ -57,7 +57,7 @@
       disabled={claiming || alpha.claimedToday || alpha.balance >= alpha.threshold}
       onclick={claimStars}
     >
-      {claiming ? "Секунду…" : claimedNote || `Получить до ${alpha.topUpTo} звёзд`}
+      {claiming ? "Секунду…" : claimedNote || `Получить до ${alpha.topUpTo} кэпсов`}
     </button>
   </div>
 {/if}

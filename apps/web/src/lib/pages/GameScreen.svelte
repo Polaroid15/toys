@@ -195,7 +195,7 @@
     try {
       const res = await claimSecondChance({ roundId: secondChanceRoundId });
       balance = res.balance;
-      lastWinBanner = { title: `Второй шанс: +${res.amount} звёзд`, subtitle: "Часть поддержки возвращена" };
+      lastWinBanner = { title: `Второй шанс: +${res.amount} кэпсов`, subtitle: "Часть поддержки возвращена" };
     } catch {
       lastWinBanner = null;
     } finally {
@@ -211,7 +211,7 @@
       window.open(res.url, "_blank");
     } catch (err) {
       if (err instanceof ApiError && err.status === 503) {
-        // альфа: реальные платежи выключены — кран звёзд в магазине
+        // альфа: реальные платежи выключены — кран кэпсов в магазине
         navigate("/shop");
       }
     }
@@ -236,7 +236,7 @@
       chooserToyId = null; // ставка размещена — модалка закрылась
     } catch (err) {
       if (err instanceof ApiError && err.code === "insufficient_funds") {
-        lastWinBanner = { title: "Не хватает звёзд", subtitle: "Пополнение звёзд появится в магазине (soon)" };
+        lastWinBanner = { title: "Не хватает кэпсов", subtitle: "Получи кэпсы бесплатно в Магазине" };
         setTimeout(() => (lastWinBanner = null), 3000);
       } else if (err instanceof ApiError && err.code === "choice_toy_locked") {
         // клиент не знал о прошлой ставке (например, после перезагрузки страницы)
@@ -345,7 +345,7 @@
       <!-- жёсткий тёмный + обводка: плашка белая, а text-text тема может перекрасить в светлый -->
       <span class="txt-stroke font-bold text-[#17323a]">Призовой фонд</span>
       <span class="font-extrabold text-brand">
-        {round.toys.reduce((s, m) => s + m.totalChoice, 0)} звёзд
+        {round.toys.reduce((s, m) => s + m.totalChoice, 0)} кэпсов
       </span>
     </div>
     <div class="mb-3 flex items-center justify-between rounded-full bg-surface-raised px-4 py-1.5 text-xs">
@@ -460,7 +460,7 @@
           <div class="flex-1">
             <div class="text-base font-bold leading-tight">Поддержать {chooserToy.title}</div>
             <div class="text-xs text-text-dim">
-              Окно выбора: {secondsLeft} сек · баланс {balance} звёзд
+              Окно выбора: {secondsLeft} сек · баланс {balance} кэпсов
               {#if myChoiceAmounts[chooserToy.id] !== undefined}
                 · уже поддержано: {myChoiceAmounts[chooserToy.id]}
               {/if}
@@ -498,12 +498,12 @@
             : !choosingOpen
               ? "Окно выбора закрылось"
               : choiceAmount < round.config.minChoice
-                ? `Минимум ${round.config.minChoice} звёзд`
+                ? `Минимум ${round.config.minChoice} кэпсов`
                 : choiceAmount > balance
-                  ? `Не хватает звёзд — баланс ${balance}`
+                  ? `Не хватает кэпсов — баланс ${balance}`
                   : myChoiceAmounts[chooserToy.id] !== undefined
-                    ? `Добавить ещё: ${choiceAmount} звёзд`
-                    : `Поддержать: ${choiceAmount} звёзд`}
+                    ? `Добавить ещё: ${choiceAmount} кэпсов`
+                    : `Поддержать: ${choiceAmount} кэпсов`}
         </button>
         <button
           type="button"
