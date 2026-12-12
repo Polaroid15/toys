@@ -3,12 +3,13 @@
 export type Route =
   | { page: "game" }
   | { page: "game-detail"; slug: string }
+  | { page: "rewards" }
   | { page: "leaderboard" }
   | { page: "shop" }
   | { page: "profile" }
   | { page: "referrals" };
 
-const TABS = ["game", "leaderboard", "shop", "profile"];
+const TABS = ["game", "rewards", "leaderboard", "shop", "profile"];
 
 export function parseHash(): Route {
   const parts = window.location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
@@ -36,9 +37,12 @@ export function onRouteChange(cb: (route: Route) => void): () => void {
 }
 
 /** Активный таб для подсветки в tab bar. */
-export function tabOf(route: Route): "game" | "leaderboard" | "shop" | "profile" {
+export function tabOf(route: Route): "game" | "rewards" | "leaderboard" | "shop" | "profile" {
   if (route.page === "game-detail") {
     return "game";
+  }
+  if (route.page === "rewards") {
+    return "rewards";
   }
   if (route.page === "referrals") {
     return "profile";

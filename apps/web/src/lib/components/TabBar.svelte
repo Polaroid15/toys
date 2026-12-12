@@ -1,21 +1,25 @@
 <script lang="ts">
-  import { Joystick, ShoppingBag, Trophy, UserRound } from "lucide-svelte";
+  import { Gift, Joystick, ShoppingBag, Trophy, UserRound } from "lucide-svelte";
   import { hapticLight } from "../telegram.js";
 
-  export type TabPage = "game" | "leaderboard" | "shop" | "profile";
+  export type TabPage = "game" | "rewards" | "leaderboard" | "shop" | "profile";
 
   let {
     active,
     onSelect,
+    hasRewardPoint = false,
   }: {
     active: TabPage;
     onSelect: (page: TabPage) => void;
+    /** точка на «Наградах»: есть что забрать/сделать */
+    hasRewardPoint?: boolean;
   } = $props();
 
   const AIRY = { strokeWidth: 1.5 } as const;
 
-  const tabs: { page: TabPage; label: string; icon: typeof Joystick }[] = [
+  const tabs: { page: TabPage; label: string; icon: typeof Joystick; point?: boolean }[] = [
     { page: "game", label: "Игра", icon: Joystick },
+    { page: "rewards", label: "Награды", icon: Gift, point: true },
     { page: "leaderboard", label: "Топ", icon: Trophy },
     { page: "shop", label: "Магазин", icon: ShoppingBag },
     { page: "profile", label: "Профиль", icon: UserRound },
@@ -48,7 +52,14 @@
           class="mt-1 flex flex-col items-center gap-0.5 rounded-2xl px-4 py-1 transition-colors
             {active === tab.page ? 'bg-brand/15 text-brand' : 'text-text-dim'}"
         >
-          <tab.icon size={22} {...AIRY} />
+          <span class="relative">
+            <tab.icon size={22} {...AIRY} />
+            {#if tab.point && hasRewardPoint}
+              <span
+                class="absolute -top-1 -right-2 h-2.5 w-2.5 rounded-full border-2 border-surface bg-accent"
+              ></span>
+            {/if}
+          </span>
           <span class="text-[11px] {active === tab.page ? 'font-semibold' : ''}">{tab.label}</span>
         </span>
       </button>

@@ -4,6 +4,10 @@
   import { hapticLight } from "./lib/telegram.js";
   import {
   acceptLegal,
+  fetchDailyRewards,
+  fetchQuestToday,
+  fetchStreakReviveStatus,
+  fetchSurpriseStatus,
   ensureAuth,
   fetchLegalStatus,
   fetchMe,
@@ -15,6 +19,7 @@
   import type { Theme } from "@toys/shared";
   import TabBar from "./lib/components/TabBar.svelte";
   import Lobby from "./lib/pages/Lobby.svelte";
+  import Rewards from "./lib/pages/Rewards.svelte";
   import GameScreen from "./lib/pages/GameScreen.svelte";
   import Leaderboard from "./lib/pages/Leaderboard.svelte";
   import Shop from "./lib/pages/Shop.svelte";
@@ -27,6 +32,30 @@
   let termsVersion = $state("1.0");
   let termsAge = $state(false);
   let termsBusy = $state(false);
+  // Точка на «Наградах»: есть что забрать (сюрприз/квест/вход/стрик)
+  let rewardPoint = $state(false);
+  let rewardPointAt = 0;
+
+  async function refreshRewardPoint(): Promise<void> {
+    const now = Date.now();
+    if (now - rewardPointAt < 15_000) return;
+    rewardPointAt = now;
+    try {
+      const [surprise, quest, revive, daily] = await Promise.all([
+        fetchSurpriseStatus(),
+        fetchQuestToday(),
+        fetchStreakReviveStatus(),
+        fetchDailyRewards(),
+      ]);
+      rewardPoint =
+        surprise.claimedToday === false ||
+        (quest.made >= quest.goal && !quest.claimed) ||
+        revive.needRevive ||
+        (daily.active && !daily.claimedToday);
+    } catch {
+      /* статус не критичен */
+    }
+  }
   let authError = $state("");
   let activeEventCode: string | null = $state(null);
   let gift = $state<{ active: boolean; amount: number } | null>(null);
@@ -47,6 +76,7 @@
       } catch {
         /* legal не критичен */
       }
+      void refreshRewardPoint();
       try {
         const t = await fetchTheme();
         activeEventCode = t.activeEvent;
@@ -98,6 +128,7 @@
 
   onRouteChange((r) => {
     route = r;
+    void refreshRewardPoint();
   });
 </script>
 
@@ -171,6 +202,8 @@
       {/if}
       {#if route.page === "game"}
         <Lobby />
+      {:else if route.page === "rewards"}
+        <Rewards />
       {:else if route.page === "game-detail"}
         <!-- key по slug: при переходе между играми экран пересоздаётся
              (свежий board-запрос и подпись на комнату), иначе колонны застывают -->
@@ -191,6 +224,7 @@
     <TabBar
       active={tabOf(route)}
       onSelect={(tab) => navigate(`/${tab}`)}
+      hasRewardPoint={rewardPoint}
     />
   {/if}
 </main>

@@ -24,6 +24,8 @@
   let lastWinner = $state<{ title: string; imageUrl: string } | null>(null);
   let refCode = $state<string | null>(null); // для шеринг-ссылки
   let shareableWin = $state(false); // «По хвастаться» после твоей победы
+  // Персональный итог раунда: игрок всегда видит свой результат явно
+  let lastOutcome = $state<{ win: boolean; toy: string; stake: number } | null>(null);
   // фон варианта: загруженный в админке или сгенерированный по умолчанию
   let backgroundUrl = $state<string | null>(null);
   let secondChanceRoundId: number | null = $state(null);
@@ -130,6 +132,9 @@
     const onGameEvent = (event: GameEvent) => {
       if (event.type === "board" && event.round.gameSlug === slug) {
         round = event.round;
+        if (event.round.state === "choosing") {
+          lastOutcome = null; // новый раунд — старый итог не висит
+        }
         offline = false;
       } else if (event.type === "round-ended" && event.round.gameSlug === slug) {
         round = event.round;
@@ -168,6 +173,15 @@
           ? null
           : event.round.toys.find((m) => myChoiceAmounts[m.id] !== undefined);
         secondChanceRoundId = myLost && !myWin ? event.round.roundId : null;
+        // Персональный итог: не заставляем игрока гадать по колоннам
+        const myStake = Object.values(myChoiceAmounts).reduce((sum, v) => sum + v, 0);
+        if (myStake > 0) {
+          lastOutcome = {
+            win: Boolean(myWin),
+            toy: (myWin ?? myLost)?.title ?? "",
+            stake: myStake,
+          };
+        }
         myChoiceAmounts = {};
         chooserToyId = null; // раунд закрыт — модалка прогноза больше не нужна
         setTimeout(() => (shareableWin = false), 4000); // «По хвастаться» живёт с баннером
@@ -319,6 +333,21 @@
 {#each confetti as c (c.left + c.delay)}
   <span class="confetti-piece" style="left: {c.left}; background: {c.color}; animation-delay: {c.delay}"></span>
 {/each}
+
+{#if lastOutcome}
+  <div
+    class="mb-3 rounded-2xl border p-3 text-center
+      {lastOutcome.win ? 'border-win/40 bg-win/10' : 'border-red-400/40 bg-red-400/10'}"
+  >
+    {#if lastOutcome.win}
+      <div class="text-sm font-semibold text-win">Твоя {lastOutcome.toy} победила! 🎉</div>
+      <div class="text-xs text-text-dim">Приз начислен — проверь баланс</div>
+    {:else}
+      <div class="text-sm font-semibold text-red-400">Не угадал — {lastOutcome.stake} кэпсов остались в фонде</div>
+      <div class="text-xs text-text-dim">Повезёт в следующем раунде · {lastOutcome.toy} не выиграла</div>
+    {/if}
+  </div>
+{/if}
 
 {#if lastWinBanner}
   <div class="mb-3 rounded-2xl border border-brand/30 bg-brand/10 p-3 text-center">
