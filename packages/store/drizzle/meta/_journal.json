@@ -71,6 +71,13 @@
       "when": 1765300000000,
       "tag": "0009_toy_rename",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1765550000000,
+      "tag": "0010_legal_reminders",
+      "breakpoints": true
     }
   ]
 }

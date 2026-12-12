@@ -1,5 +1,5 @@
 import type { Db } from "@toys/store";
-import { credit, inTransaction, ledgerEntries } from "@toys/store";
+import { credit, inTransaction, ledgerEntries, customers } from "@toys/store";
 import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -62,6 +62,9 @@ export function registerAuthRoutes(app: FastifyInstance, db: Db): void {
         referralCode: referralCode ?? null,
       });
       await giveSignupGiftOnce(db, customer.id);
+      // антифрод: реальный IP клиента (за туннелем req.ip = loopback)
+      const clientIp = (req.headers["cf-connecting-ip"] as string) ?? req.ip;
+      await db.update(customers).set({ lastIp: clientIp }).where(eq(customers.id, customer.id));
       const telegramUserId = BigInt(user.id);
       const token = await issueToken({
         customerId: customer.id,
@@ -95,6 +98,8 @@ export function registerAuthRoutes(app: FastifyInstance, db: Db): void {
     const { telegramUserId, username, admin } = parsed.data;
     const customer = await upsertDevCustomer(db, telegramUserId, username ?? null);
     await giveSignupGiftOnce(db, customer.id);
+    const clientIp = (req.headers["cf-connecting-ip"] as string) ?? req.ip;
+    await db.update(customers).set({ lastIp: clientIp }).where(eq(customers.id, customer.id));
     const token = await issueToken({
       customerId: customer.id,
       telegramUserId,

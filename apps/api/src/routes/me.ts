@@ -21,6 +21,8 @@ export function registerMeRoutes(app: FastifyInstance, db: Db): void {
           tg: customers.telegramUserId,
           username: customers.username,
           referralCode: customers.referralCode,
+          termsAcceptedAt: customers.termsAcceptedAt,
+          remindersEnabled: customers.remindersEnabled,
         })
         .from(customers)
         .where(eq(customers.id, customerId))
@@ -65,6 +67,9 @@ export function registerMeRoutes(app: FastifyInstance, db: Db): void {
       bestPrize: Number(bestWinRows[0]?.best ?? 0n),
       referralCode: code,
       isAdmin: req.customer?.isAdmin ?? false,
+      // повторный акцепт требуется при обновлении версии соглашения
+      termsNeedAccept: !customer[0]?.termsAcceptedAt,
+      remindersEnabled: customer[0]?.remindersEnabled ?? false,
     };
   });
 

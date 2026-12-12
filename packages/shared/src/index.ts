@@ -156,6 +156,9 @@ export const MeResponse = z.object({
   bestPrize: z.number(),
   referralCode: z.string().nullable(),
   isAdmin: z.boolean(),
+  /** требуется акцепт пользовательского соглашения (docs/legal/terms-ru.md) */
+  termsNeedAccept: z.boolean().default(false),
+  remindersEnabled: z.boolean().default(false),
 });
 export type MeResponse = z.infer<typeof MeResponse>;
 

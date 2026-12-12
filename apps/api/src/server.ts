@@ -15,6 +15,7 @@ import { registerAuthRoutes } from "./routes/auth.js";
 import { registerDailyRoutes } from "./routes/daily.js";
 import { registerGameRoutes } from "./routes/games.js";
 import { registerLeaderboardRoutes } from "./routes/leaderboard.js";
+import { registerLegalRoutes } from "./routes/legal.js";
 import { registerMeRoutes } from "./routes/me.js";
 import { registerReferralRoutes } from "./routes/referrals.js";
 import { registerSeasonalRoutes } from "./routes/seasonal.js";
@@ -89,6 +90,7 @@ registerAlphaRoutes(app, db);
 registerMeRoutes(app, db);
 registerGameRoutes(app, db);
 registerLeaderboardRoutes(app, db);
+registerLegalRoutes(app, db);
 registerBotRoutes(app, db, temporal);
 registerAdminRoutes(app, db, temporal);
 registerSeasonalRoutes(app, db);
@@ -127,7 +129,7 @@ const webDist = process.env.WEB_DIST;
 if (webDist && existsSync(webDist)) {
   await app.register(fastifyStatic, { root: webDist, prefix: "/", decorateReply: false });
   const indexHtmlPath = resolve(webDist, "index.html");
-  const apiPrefixes = ["/games", "/auth", "/me", "/leaderboard", "/theme", "/seasonal", "/daily", "/second-chance", "/admin", "/bot", "/topup", "/alpha", "/health"];
+  const apiPrefixes = ["/games", "/auth", "/me", "/leaderboard", "/theme", "/seasonal", "/daily", "/second-chance", "/admin", "/bot", "/topup", "/alpha", "/legal", "/health"];
   app.setNotFoundHandler((req, reply) => {
     if (req.method === "GET" && !apiPrefixes.some((p) => req.url === p || req.url.startsWith(`${p}/`) || req.url.startsWith(`${p}?`))) {
       // читаешь каждый раз: пересборка фронта видна без рестарта api

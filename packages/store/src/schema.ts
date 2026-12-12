@@ -45,6 +45,16 @@ export const customers = pgTable(
     locationAccuracyM: doublePrecision("location_accuracy_m"),
     locationSource: varchar("location_source", { length: 20 }),
     locationAt: timestamp("location_at", { withTimezone: true }),
+
+    // Юридическое: акцепт соглашения (docs/legal/terms-ru.md), версия и время
+    termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
+    termsVersion: varchar("terms_version", { length: 20 }),
+
+    // Напоминания ботом — opt-in (Профиль)
+    remindersEnabled: boolean("reminders_enabled").notNull().default(false),
+
+    // Антифрод: последний IP (cf-connecting-ip за туннелем)
+    lastIp: varchar("last_ip", { length: 64 }),
   },
   (t) => [uniqueIndex("customer_telegram_uidx").on(t.telegramUserId)],
 );

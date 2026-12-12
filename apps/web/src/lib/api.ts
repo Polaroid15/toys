@@ -128,6 +128,16 @@ export async function fetchActiveRound(slug: string): Promise<RoundDto | null> {
   return res.round;
 }
 
+export type LegalStatus = { version: string; needAccept: boolean };
+
+export async function fetchLegalStatus(): Promise<LegalStatus> {
+  return call<LegalStatus>("/legal/status");
+}
+
+export async function acceptLegal(version: string): Promise<void> {
+  await call("/legal/accept", { method: "POST", body: JSON.stringify({ version }) });
+}
+
 export type AlphaStatus = {
   faucetOn: boolean;
   claimedToday: boolean;

@@ -2,7 +2,15 @@
   import { onMount } from "svelte";
   import { navigate, onRouteChange, parseHash, tabOf, type Route } from "./lib/router.js";
   import { hapticLight } from "./lib/telegram.js";
-  import { ensureAuth, fetchTheme, fetchFeaturesActive, claimGift } from "./lib/api.js";
+  import {
+  acceptLegal,
+  ensureAuth,
+  fetchLegalStatus,
+  fetchMe,
+  fetchTheme,
+  fetchFeaturesActive,
+  claimGift,
+} from "./lib/api.js";
   import { applyTheme } from "./lib/themeClient.js";
   import type { Theme } from "@toys/shared";
   import TabBar from "./lib/components/TabBar.svelte";
@@ -15,6 +23,10 @@
 
   let route: Route = $state(parseHash());
   let authState: "loading" | "ok" | "error" = $state("loading");
+  let termsNeed = $state(false);
+  let termsVersion = $state("1.0");
+  let termsAge = $state(false);
+  let termsBusy = $state(false);
   let authError = $state("");
   let activeEventCode: string | null = $state(null);
   let gift = $state<{ active: boolean; amount: number } | null>(null);
@@ -25,6 +37,16 @@
     try {
       await ensureAuth();
       authState = "ok";
+      try {
+        const legal = await fetchLegalStatus();
+        termsVersion = legal.version;
+        if (legal.needAccept) {
+          const me = await fetchMe();
+          termsNeed = me.termsNeedAccept;
+        }
+      } catch {
+        /* legal не критичен */
+      }
       try {
         const t = await fetchTheme();
         activeEventCode = t.activeEvent;
@@ -43,6 +65,17 @@
       authState = "error";
     }
   });
+
+  async function acceptTerms() {
+    if (termsBusy || !termsAge) return;
+    termsBusy = true;
+    try {
+      await acceptLegal(termsVersion);
+      termsNeed = false;
+    } finally {
+      termsBusy = false;
+    }
+  }
 
   async function claim() {
     if (giftBusy) {
@@ -85,6 +118,32 @@
       </button>
     </div>
   {:else}
+    {#if termsNeed}
+      <!-- Юридический акцепт: блокирует игру до подтверждения (docs/legal/terms-ru.md) -->
+      <div class="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
+        <div class="w-full max-w-sm rounded-2xl border border-surface-raised bg-surface p-5 pop-in">
+          <div class="text-lg font-bold">Прежде чем играть</div>
+          <ul class="mt-3 space-y-2 text-sm text-text-dim">
+            <li>🎮 Toys — бесплатная развлекательная игра</li>
+            <li>⭐ Кэпсы — игровая валюта: выдаются бесплатно, не покупаются, не выводятся и не связаны с Telegram Stars</li>
+            <li>🔞 Игра для лиц 18 лет и старше</li>
+            <li>🔒 Обрабатываем твой Telegram ID и имя — <a class="text-brand underline" href="/legal/terms-ru.md" target="_blank" rel="noreferrer">Пользовательское соглашение</a></li>
+          </ul>
+          <label class="mt-4 flex items-start gap-2 text-sm">
+            <input type="checkbox" bind:checked={termsAge} class="mt-0.5 h-4 w-4" />
+            Мне 18 лет и старше; принимаю условия <a class="text-brand underline" href="/legal/terms-ru.md" target="_blank" rel="noreferrer">соглашения</a>
+          </label>
+          <button
+            type="button"
+            class="mt-3 w-full rounded-full bg-brand py-2.5 text-sm font-semibold text-bg disabled:opacity-40"
+            disabled={!termsAge || termsBusy}
+            onclick={acceptTerms}
+          >
+            {termsBusy ? "Секунду…" : "Принимаю и играю"}
+          </button>
+        </div>
+      </div>
+    {/if}
     <div class="flex-1 px-4 pt-4 pb-24">
       {#if activeEventCode}
         <div class="mb-3 rounded-xl border border-brand/30 bg-brand/10 px-3 py-2 text-center text-xs text-brand">

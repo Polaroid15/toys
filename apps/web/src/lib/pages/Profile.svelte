@@ -88,4 +88,10 @@
       <Gift size={16} strokeWidth={1.5} class="text-brand" />
     </button>
   </div>
+
+  <div class="mt-6 rounded-xl border border-surface-raised bg-surface p-3 text-[11px] leading-snug text-text-dim">
+    Кэпсы — игровая валюта Toys. Выдаются бесплатно, не являются Telegram Stars,
+    не покупаются и не выводятся. Игра для лиц 18+.
+    <a class="text-brand underline" href="/legal/terms-ru.md" target="_blank" rel="noreferrer">Соглашение</a>
+  </div>
 {/if}
