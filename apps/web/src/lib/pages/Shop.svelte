@@ -40,7 +40,10 @@
 
 {#if alpha?.faucetOn}
   <div class="mb-4 rounded-2xl border border-sunny/60 bg-sunny/10 p-4">
-    <div class="text-sm font-semibold">Альфа-версия · кэпсовы нарисованные</div>
+    <div class="text-sm font-semibold">Альфа-версия · кэпсы нарисованные</div>
+    <div class="mt-0.5 text-[11px] leading-snug text-text-dim">
+      Кэпсы — игровая валюта Toys. Не являются Telegram Stars, не покупаются и не выводятся.
+    </div>
     <div class="mt-0.5 text-xs text-text-dim">
       {#if alpha.claimedToday}
         Сегодня уже получено — приходи завтра.

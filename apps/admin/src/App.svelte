@@ -677,15 +677,15 @@
             CSV
           </button>
         </h2>
-        <p class="mb-2 text-xs text-text-dim">Сводка по суткам: игроки, выборы, кэпсовы. Итоги за день подводятся в 00:10 UTC.</p>
+        <p class="mb-2 text-xs text-text-dim">Сводка по суткам: игроки, выборы, кэпсы. Итоги за день подводятся в 00:10 UTC.</p>
         {#if stats && stats.length > 0}
           <div class="mb-2 flex text-xs text-text-dim">
             <span class="w-24">день</span>
             <span class="w-16">DAU</span>
             <span class="w-20">новые</span>
             <span class="w-24">выборы</span>
-            <span class="w-24">кэпсовы в</span>
-            <span class="w-24">кэпсовы из</span>
+            <span class="w-24">кэпсы в</span>
+            <span class="w-24">кэпсы из</span>
           </div>
           {#each stats as row (row.day)}
             <div class="mb-1 flex items-center text-xs">
@@ -739,7 +739,7 @@
       <section>
         <h2 class="mb-1 text-lg font-medium">Раунды (последние)</h2>
         <p class="mb-2 text-xs text-text-dim">
-          Активные и недавние раунды. «force-finish» завершает зависший раунд сейчас и возвращает кэпсовы за незавершённые выборы игроков.
+          Активные и недавние раунды. «force-finish» завершает зависший раунд сейчас и возвращает кэпсы за незавершённые выборы игроков.
         </p>
         <div class="flex flex-col gap-1">
           {#if rounds}
