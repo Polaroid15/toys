@@ -26,6 +26,8 @@ export type MakeChoiceInput = {
   roundId: number;
   toyId: number;
   amount: number;
+  /** страховка: +20% к списанию; проигрыш вернёт 50% ставки */
+  insured?: boolean;
   idempotencyKey: string;
 };
 
@@ -158,7 +160,9 @@ export async function makeChoice(
         );
       }
 
-      await debit(tx, customerId, input.amount, "Choice", {
+      // Страховка: +20% к списанию (ceil); проигрыш вернёт 50% ставки при финализации
+      const insurancePremium = input.insured ? Math.ceil(input.amount * 0.2) : 0;
+      await debit(tx, customerId, input.amount + insurancePremium, "Choice", {
         sourceType: "choice",
         sourceId: { roundId: round.id, toyId: input.toyId, key: input.idempotencyKey },
       });
@@ -183,6 +187,7 @@ export async function makeChoice(
           roundId: round.id,
           toyId: input.toyId,
           amount: BigInt(input.amount),
+          insured: input.insured === true,
           idempotencyKey: input.idempotencyKey,
         })
         .returning({ id: choices.id });

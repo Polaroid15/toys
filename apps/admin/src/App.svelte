@@ -40,6 +40,7 @@
     choiceWindowSec: number; gapBetweenRoundsSec: number;
     iterationsCount: number; iterationMs: number; maxStepPerIteration: number;
     toysPerRound: number; winnerMode: "single" | "podium3";
+    goldenChanceBps: number; golden: boolean;
   };
   let cfg: RoundCfg | null = $state(null);
   let cfgSaved = $state("");
@@ -508,6 +509,11 @@
               Игрушек в раунде
               <input type="number" min="3" max="8" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.toysPerRound} />
               <span class="text-[10px] leading-tight">3–8 · меньше — проще угадать (ротация)</span>
+            </label>
+            <label class="flex flex-col gap-1 text-xs text-text-dim">
+              Шанс золотого раунда
+              <input type="number" min="0" max="5000" step="100" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.goldenChanceBps} />
+              <span class="text-[10px] leading-tight">0–5000 bps · 1500 = 15% раундов «×2», платформа берёт 0%</span>
             </label>
             <label class="flex flex-col gap-1 text-xs text-text-dim">
               Победители

@@ -5,9 +5,9 @@
 -- shapes — подиум (8, приз у тройки). Меняется в админке без деплоя.
 INSERT INTO game (id, slug, title, is_active, config)
 VALUES
-  ('fruits',  'fruits',  'Фрукты',  true, '{"toysPerRound":8,"winnerMode":"single"}'),
-  ('animals', 'animals', 'Зверушки', true, '{"toysPerRound":5,"winnerMode":"single"}'),
-  ('shapes',  'shapes',  'Фигуры',  true, '{"toysPerRound":8,"winnerMode":"podium3"}')
+  ('fruits',  'fruits',  'Фрукты',  true, '{"toysPerRound":8,"winnerMode":"single","goldenChanceBps":1500}'),
+  ('animals', 'animals', 'Зверушки', true, '{"toysPerRound":5,"winnerMode":"single","goldenChanceBps":1500}'),
+  ('shapes',  'shapes',  'Фигуры',  true, '{"toysPerRound":8,"winnerMode":"podium3","goldenChanceBps":1500}')
 ON CONFLICT (slug) DO NOTHING;
 
 INSERT INTO toy (game_id, title, image_url)
@@ -73,7 +73,7 @@ ON CONFLICT (code) DO NOTHING;
 
 -- 3.5/Э5: вариант «Нейронки» (контент: content/variants/neuralogo/*)
 INSERT INTO game (id, slug, title, is_active, config, preview_image)
-VALUES ('neuralogo', 'neuralogo', 'Нейронки', true, '{"toysPerRound":5,"winnerMode":"single"}', '/content/variants/neuralogo/preview.svg')
+VALUES ('neuralogo', 'neuralogo', 'Нейронки', true, '{"toysPerRound":5,"winnerMode":"single","goldenChanceBps":1500}', '/content/variants/neuralogo/preview.svg')
 ON CONFLICT (slug) DO NOTHING;
 
 INSERT INTO toy (game_id, title, image_url)

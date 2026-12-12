@@ -38,6 +38,10 @@ export const RoundConfigObject = z.object({
   maxStepPerIteration: z.number().int().positive(),
   /** сколько игрушек участвует в раунде (ротация из доступных) */
   toysPerRound: z.number().int().min(3).max(8).default(8),
+  /** шанс, что раунд станет «золотым» (платформа 0%, весь фонд игрокам), бпс: 1500 = 15% */
+  goldenChanceBps: z.number().int().min(0).max(5000).default(0),
+  /** факт золотого раунда — пишется в снапшот при старте раунда */
+  golden: z.boolean().default(false),
   /** один победитель или тройка лидеров */
   winnerMode: WinnerMode.default("single"),
   pointsRule: z.object({
@@ -66,6 +70,8 @@ export const DEFAULT_ROUND_CONFIG: RoundConfig = {
   iterationMs: 2000,
   maxStepPerIteration: 100,
   toysPerRound: 8,
+  goldenChanceBps: 0,
+  golden: false,
   winnerMode: "single",
   pointsRule: { participationPoints: 10, winPointsPerAward: 1 },
 };

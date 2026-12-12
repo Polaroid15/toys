@@ -112,6 +112,7 @@ export function registerGameRoutes(app: FastifyInstance, db: Db): void {
     roundId: z.number().int().positive(),
     toyId: z.number().int().positive(),
     amount: z.number().int().positive(),
+    insured: z.boolean().optional(),
     idempotencyKey: z.string().uuid(),
   });
 

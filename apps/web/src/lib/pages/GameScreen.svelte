@@ -16,6 +16,7 @@
   let balance = $state(0);
   /** Модалка прогноза: открытая колонна (игрушка). null — закрыта. */
   let chooserToyId: number | null = $state(null);
+  let insured = $state(false); // страховка ставки: +20% сейчас, +50% возврата при проигрыше
   let choiceAmount = $state(50);
   let placing = $state(false);
   let offline = $state(false);
@@ -246,6 +247,7 @@
         roundId: round.roundId,
         toyId,
         amount: choiceAmount,
+        insured,
         idempotencyKey: crypto.randomUUID(),
       });
       balance = res.balance;
@@ -367,7 +369,12 @@
     </div>
   </div>
 
-  <div class="race-track relative rounded-[28px] border border-white/60 {backgroundUrl ? 'race-track--clear' : ''} p-3 shadow-card">
+  {#if round.config.golden}
+    <div class="mb-3 rounded-2xl border border-sunny/60 bg-sunny/15 p-2 text-center text-sm font-extrabold text-sunny">
+      ✨ ЗОЛОТОЙ РАУНД — платформа не берёт долю, весь фонд игрокам
+    </div>
+  {/if}
+  <div class="race-track relative rounded-[28px] border border-white/60 {backgroundUrl ? 'race-track--clear' : ''} {round.config.golden ? 'golden-track' : ''} p-3 shadow-card">
     <div class="mb-3 flex items-center justify-between rounded-full bg-white/80 px-4 py-2 text-sm">
       <!-- жёсткий тёмный + обводка: плашка белая, а text-text тема может перекрасить в светлый -->
       <span class="txt-stroke font-bold text-[#17323a]">Призовой фонд</span>
@@ -411,6 +418,7 @@
               setTimeout(() => (tipTitle = ""), 2200);
               return;
             }
+            insured = false;
             chooserToyId = toy.id; // окно выбора открыто — модалка прогноза
           }}
         >
@@ -513,6 +521,13 @@
           min={round.config.minChoice}
           max={round.config.maxChoice}
         />
+        <label class="mb-3 flex items-center gap-2 rounded-xl border border-surface-raised bg-surface-raised/50 p-2.5 text-sm">
+          <input type="checkbox" bind:checked={insured} class="h-4 w-4" />
+          <span>
+            🛡️ Страховка +20%
+            <span class="block text-[11px] text-text-dim">проиграешь — вернём 50% ставки (сейчас +{Math.ceil(choiceAmount * 0.2)} к списанию)</span>
+          </span>
+        </label>
         <button
           type="button"
           disabled={betBlocked}

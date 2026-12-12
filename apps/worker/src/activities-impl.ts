@@ -122,14 +122,20 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
     }
     board.sort((a, b) => a.id - b.id); // стабильный порядок колонок по id
 
+    // Золотой раунд: с шансом goldenChanceBps платформа не берёт долю — весь фонд игрокам
+    const golden = Math.random() * 10_000 < config.goldenChanceBps;
+    const snapshotConfig: RoundConfig = golden
+      ? { ...config, golden: true, rtpBps: 10_000 }
+      : config;
+
     const created = await db
       .insert(rounds)
       .values({
         gameId,
         state: "choosing",
-        choiceEndTime: new Date(Date.now() + config.choiceWindowSec * 1000),
-        iterationsCount: config.iterationsCount,
-        config,
+        choiceEndTime: new Date(Date.now() + snapshotConfig.choiceWindowSec * 1000),
+        iterationsCount: snapshotConfig.iterationsCount,
+        config: snapshotConfig,
         workflowId: Context.current().info.workflowExecution?.workflowId ?? "unknown",
       })
       .returning({ id: rounds.id });
@@ -139,10 +145,13 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
       .insert(roundToys)
       .values(board.map((m, i) => ({ roundId, toyId: m.id, orderNumber: i + 1 })));
 
+    if (golden) {
+      log.info(`round ${roundId} is GOLDEN for ${game.slug} (rtp 100%)`);
+    }
     log.info(`round ${roundId} started for ${game.slug}`);
     await publish({ type: "board", gameId, round: await roundDto(roundId) });
 
-    return { roundId, choiceWindowMs: config.choiceWindowSec * 1000, config };
+    return { roundId, choiceWindowMs: snapshotConfig.choiceWindowSec * 1000, config: snapshotConfig };
   }
 
   async function roundIteration(roundId: number, iterationIndex: number): Promise<void> {
@@ -206,6 +215,7 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
         toyId: roundToys.toyId,
         points: roundToys.points,
         orderNumber: roundToys.orderNumber,
+        totalChoice: roundToys.totalChoice,
       })
       .from(roundToys)
       .where(eq(roundToys.roundId, roundId));
@@ -223,6 +233,7 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
         customerId: choices.customerId,
         toyId: choices.toyId,
         amount: choices.amount,
+        insured: choices.insured,
         isBot: customers.isBot,
       })
       .from(choices)
@@ -291,11 +302,60 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
           });
         }
       }
-      // Доля платформы (10000 − rtpBps от фонда) — фиксируем в ledger на системном аккаунте.
-      if (platformShare > 0) {
-        await credit(tx, PLATFORM_CUSTOMER_ID, platformShare, "Fee", {
+      // Тёмная лошадка ×2: наименее поддержанная игрушка с ненулевым фондом.
+      // Угадал её (победа или тройка подиума) → приз удваивается доп-начислением.
+      let darkHorsePaid = 0n;
+      const fundedToys = rmRows.filter((r) => r.totalChoice > 0n);
+      if (fundedToys.length > 1) {
+        const darkHorse = fundedToys.reduce((min, r) =>
+          r.totalChoice < min.totalChoice ? r : min,
+        );
+        if (winners.includes(darkHorse.toyId)) {
+          for (const a of awards) {
+            const row = choiceInputs.find((ci) => ci.choiceId === a.choiceId);
+            if (
+              a.isWin &&
+              a.award > 0 &&
+              !botOwners.has(a.choiceId) &&
+              row?.toyId === darkHorse.toyId
+            ) {
+              const bonus = Math.floor(a.award); // ещё столько же — суммарно ×2
+              if (bonus > 0) {
+                await credit(tx, a.customerId, bonus, "Bonus", {
+                  sourceType: "darkhorse",
+                  sourceId: { roundId, toyId: darkHorse.toyId },
+                });
+                darkHorsePaid += BigInt(bonus);
+              }
+            }
+          }
+        }
+      }
+
+      // Страховка: проигравшие застрахованные выборы людей — возврат 50% ставки.
+      let insurancePaid = 0n;
+      const insuredRows = choiceRows.filter((c) => c.insured && !c.isBot);
+      for (const c of insuredRows) {
+        const award = awards.find((a) => a.choiceId === c.id);
+        if (award && !award.isWin && !award.isRefund) {
+          const refund = Math.floor(Number(c.amount) / 2);
+          if (refund > 0) {
+            await credit(tx, c.customerId, refund, "Refund", {
+              sourceType: "insurance_payout",
+              sourceId: { roundId, choiceId: c.id },
+            });
+            insurancePaid += BigInt(refund);
+          }
+        }
+      }
+
+      // Доля платформы = платформенный остаток (fund − призы) минус доплаты
+      // (тёмная лошадка, страховки). В золотом раунде rtpBps=10000 — остаток нулевой.
+      const feeShare = BigInt(platformShare) - darkHorsePaid - insurancePaid;
+      if (feeShare > 0n) {
+        await credit(tx, PLATFORM_CUSTOMER_ID, Number(feeShare), "Fee", {
           sourceType: "round",
-          sourceId: { roundId, gameId, rtpBps: config.rtpBps },
+          sourceId: { roundId, gameId, rtpBps: config.rtpBps, golden: config.golden },
         });
       }
       await tx

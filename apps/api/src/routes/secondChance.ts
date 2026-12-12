@@ -41,7 +41,7 @@ export function registerSecondChanceRoutes(app: FastifyInstance, db: Db): void {
       .parse((flag.payload as { percent?: number } | undefined)?.percent ?? 50);
 
     const lostChoices = await db
-      .select({ id: choices.id, amount: choices.amount })
+      .select({ id: choices.id, amount: choices.amount, insured: choices.insured })
       .from(choices)
       .where(
         and(
@@ -57,6 +57,13 @@ export function registerSecondChanceRoutes(app: FastifyInstance, db: Db): void {
       return reply.code(409).send({
         code: "not_eligible",
         message: "нет подходящего неугаданного выбора в этом раунде",
+      });
+    }
+    // Кросс-антифрод: страховка уже вернула 50% — второй шанс не суммируется
+    if (lost.insured) {
+      return reply.code(409).send({
+        code: "insured_choice",
+        message: "у тебя была страховка — компенсация уже получена",
       });
     }
     const amount = Math.floor((Number(lost.amount) * percent) / 100);

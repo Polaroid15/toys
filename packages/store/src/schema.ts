@@ -193,7 +193,9 @@ export const choices = pgTable(
     isWin: boolean("is_win"),
     idempotencyKey: uuid("idempotency_key").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  },
+    /** Страховка ставки (+20% при списании; проигрыш → возврат 50%) */
+    insured: boolean("insured").notNull().default(false),
+},
   (t) => [
     uniqueIndex("choice_idempotency_uidx").on(t.idempotencyKey),
     index("choice_round_idx").on(t.roundId),
