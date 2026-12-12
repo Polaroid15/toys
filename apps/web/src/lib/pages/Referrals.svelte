@@ -51,7 +51,7 @@
   <h2 class="mb-2 text-sm font-medium">Приглашённые ({info.invited.length})</h2>
   {#if info.invited.length === 0}
     <div class="rounded-2xl border border-surface-raised bg-surface p-6 text-center text-sm text-text-dim">
-      Пока никого. Поделись кодом — и получай кэпсовы вместе с друзьями.
+      Пока никого. Поделись кодом — и получай кэпсы вместе с друзьями.
     </div>
   {:else}
     <div class="flex flex-col gap-1.5">
