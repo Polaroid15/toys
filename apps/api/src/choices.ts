@@ -19,6 +19,7 @@ import {
 } from "@toys/store";
 import { and, eq, gte, sql } from "drizzle-orm";
 import Redis from "ioredis";
+import { withClaimLock } from "./fraudGuard.js";
 import { env } from "./env.js";
 
 export type MakeChoiceInput = {
@@ -296,7 +297,22 @@ async function maybeReferralBonus(db: Db, customerId: string, choiceAmount: numb
 
   const bonus = payload.bonus ?? 200;
   const inviteeBonus = payload.inviteeBonus ?? 300;
-  await inTransaction(db, async (tx) => {
+  // Конкурентность: два одновременных первых выбора — начисление под advisory-локом пары
+  await withClaimLock(db, `${referrerId}:${customerId}:referral`, async (tx) => {
+    const alreadyRewarded = await tx
+      .select({ id: ledgerEntries.id })
+      .from(ledgerEntries)
+      .where(
+        and(
+          eq(ledgerEntries.sourceType, "referral_bonus"),
+          eq(ledgerEntries.customerId, referrerId),
+          sql`(${ledgerEntries.sourceId} ->> 'referred') = ${customerId}`,
+        ),
+      )
+      .limit(1);
+    if (alreadyRewarded.length > 0) {
+      return;
+    }
     await credit(tx, referrerId, bonus, "Bonus", {
       sourceType: "referral_bonus",
       sourceId: { referred: customerId },

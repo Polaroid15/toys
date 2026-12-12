@@ -1,7 +1,25 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
 import type { Db } from "@toys/store";
-import { ledgerEntries } from "@toys/store";
+import { inTransaction, ledgerEntries } from "@toys/store";
+
+/**
+ * Сериализация «проверь-и-начисли» (конкурентность двух устройств):
+ * advisory-блокировка на ключ (customerId+механика) внутри транзакции.
+ * Все проверки выполняются ВНУТРИ fn уже под блокировкой — гонка невозможна.
+ */
+type ClaimTx = Parameters<Parameters<typeof inTransaction>[1]>[0];
+
+export async function withClaimLock<T>(
+  db: Db,
+  lockKey: string,
+  fn: (tx: ClaimTx) => Promise<T>,
+): Promise<T> {
+  return inTransaction(db, async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+    return fn(tx);
+  });
+}
 
 /**
  * Антифрод (docs/legal/terms-ru.md п. 6.1): мультиаккаунты и автоматизация.

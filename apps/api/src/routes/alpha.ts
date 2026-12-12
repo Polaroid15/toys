@@ -1,7 +1,7 @@
 import { and, eq, gte } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { credit, featureFlags, getBalance, inTransaction, type Db, ledgerEntries } from "@toys/store";
-import { clientIpOf, perIpClaimsToday, utcStartOfDay } from "../fraudGuard.js";
+import { clientIpOf, perIpClaimsToday, withClaimLock, utcStartOfDay } from "../fraudGuard.js";
 import { requireAuth } from "../auth.js";
 
 /**
@@ -65,42 +65,39 @@ export function registerAlphaRoutes(app: FastifyInstance, db: Db): void {
       const threshold = payload.threshold ?? 200;
       const topUpTo = payload.topUpTo ?? 500;
 
-      const balance = await getBalance(db, customerId);
-      if (balance >= BigInt(threshold)) {
-        return reply.code(409).send({
-          code: "enough_stars",
-          message: `Звёзд хватает (${balance}) — кран выручает при балансе ниже ${threshold}`,
-        });
-      }
-
-      const startOfDay = new Date();
-      startOfDay.setUTCHours(0, 0, 0, 0);
-      const claimed = await db
-        .select({ id: ledgerEntries.id })
-        .from(ledgerEntries)
-        .where(
-          and(
-            eq(ledgerEntries.customerId, customerId),
-            eq(ledgerEntries.sourceType, "alpha_faucet"),
-            gte(ledgerEntries.createdAt, startOfDay),
-          ),
-        )
-        .limit(1);
-      if (claimed[0]) {
-        return reply
-          .code(409)
-          .send({ code: "already_claimed", message: "Сегодня уже получал — приходи завтра" });
-      }
-
-      const amount = Math.max(1, topUpTo - Number(balance));
-      await inTransaction(db, async (tx) => {
+      // Конкурентность двух устройств: проверки и начисление — под advisory-локом
+      const result = await withClaimLock(db, `${customerId}:alpha_faucet`, async (tx) => {
+        const balance = await getBalance(tx as unknown as Db, customerId);
+        if (balance >= BigInt(threshold)) {
+          return { conflict: "enough_stars" as const, message: `Кэпсов хватает (${balance}) — кран выручает при балансе ниже ${threshold}` };
+        }
+        const startOfDay = new Date();
+        startOfDay.setUTCHours(0, 0, 0, 0);
+        const claimed = await tx
+          .select({ id: ledgerEntries.id })
+          .from(ledgerEntries)
+          .where(
+            and(
+              eq(ledgerEntries.customerId, customerId),
+              eq(ledgerEntries.sourceType, "alpha_faucet"),
+              gte(ledgerEntries.createdAt, startOfDay),
+            ),
+          )
+          .limit(1);
+        if (claimed[0]) {
+          return { conflict: "already_claimed" as const, message: "Сегодня уже получал — приходи завтра" };
+        }
+        const amount = Math.max(1, topUpTo - Number(balance));
         await credit(tx, customerId, amount, "Bonus", {
           sourceType: "alpha_faucet",
           sourceId: { day: startOfDay.toISOString().slice(0, 10), threshold, topUpTo },
         });
+        return { amount, balance: Number(balance) };
       });
-      const newBalance = await getBalance(db, customerId);
-      return { amount, balance: Number(newBalance) };
+      if ("conflict" in result) {
+        return reply.code(409).send({ code: result.conflict, message: result.message });
+      }
+      return result;
     },
   );
 
@@ -137,39 +134,42 @@ export function registerAlphaRoutes(app: FastifyInstance, db: Db): void {
       if (!flagOn) {
         return reply.code(403).send({ code: "surprise_disabled", message: "Сюрприз выключен" });
       }
-      const startOfDay = utcStartOfDay();
-      const claimed = await db
-        .select({ id: ledgerEntries.id })
-        .from(ledgerEntries)
-        .where(
-          and(
-            eq(ledgerEntries.customerId, customerId),
-            eq(ledgerEntries.sourceType, "alpha_surprise"),
-            gte(ledgerEntries.createdAt, startOfDay),
-          ),
-        )
-        .limit(1);
-      if (claimed[0]) {
-        return reply
-          .code(409)
-          .send({ code: "already_claimed", message: "Сюрприз уже получен — приходи завтра" });
-      }
-      const ipGuard = await perIpClaimsToday(db, ip, "alpha_surprise", 3);
-      if (!ipGuard.ok) {
-        return reply.code(429).send({
-          code: "ip_limit",
-          message: "Слишком много сюрпризов с одной сети — это не случайно",
-        });
-      }
-      const amount = 25 + Math.floor(Math.random() * 126);
-      await inTransaction(db, async (tx) => {
+      // Конкурентность: все проверки и начисление — под advisory-локом
+      const result = await withClaimLock(db, `${customerId}:alpha_surprise`, async (tx) => {
+        const startOfDay = utcStartOfDay();
+        const claimed = await tx
+          .select({ id: ledgerEntries.id })
+          .from(ledgerEntries)
+          .where(
+            and(
+              eq(ledgerEntries.customerId, customerId),
+              eq(ledgerEntries.sourceType, "alpha_surprise"),
+              gte(ledgerEntries.createdAt, startOfDay),
+            ),
+          )
+          .limit(1);
+        if (claimed[0]) {
+          return { conflict: "already_claimed" as const, message: "Сюрприз уже получен — приходи завтра" };
+        }
+        const ipGuard = await perIpClaimsToday(tx as unknown as Db, ip, "alpha_surprise", 3);
+        if (!ipGuard.ok) {
+          return { conflict: "ip_limit" as const, message: "Слишком много сюрпризов с одной сети — это не случайно" };
+        }
+        const amount = 25 + Math.floor(Math.random() * 126);
         await credit(tx, customerId, amount, "Bonus", {
           sourceType: "alpha_surprise",
           sourceId: { day: startOfDay.toISOString().slice(0, 10), ip },
         });
+        const balance = await getBalance(tx as unknown as Db, customerId);
+        return { amount, balance: Number(balance) };
       });
-      const balance = await getBalance(db, customerId);
-      return { amount, balance: Number(balance) };
+      if ("conflict" in result) {
+        return reply.code(result.conflict === "ip_limit" ? 429 : 409).send({
+          code: result.conflict,
+          message: result.message,
+        });
+      }
+      return result;
     },
   );
 }

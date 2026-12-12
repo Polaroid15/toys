@@ -13,7 +13,7 @@ import {
   ledgerEntries,
 } from "@toys/store";
 import { requireAuth } from "../auth.js";
-import { utcStartOfDay } from "../fraudGuard.js";
+import { utcStartOfDay, withClaimLock } from "../fraudGuard.js";
 
 const QUEST_GOAL = 3;
 const QUEST_REWARD = 150;
@@ -75,45 +75,45 @@ export function registerQuestRoutes(app: FastifyInstance, db: Db): void {
       if (!(await questsFlagOn(db))) {
         return reply.code(403).send({ code: "quests_disabled", message: "Квесты выключены" });
       }
-      const today = utcStartOfDay();
-      const madeRows = await db
-        .select({ made: sql<number>`count(*)::int` })
-        .from(choices)
-        .where(
-          and(
-            eq(choices.customerId, customerId),
-            gte(choices.createdAt, today),
-          ),
-        );
-      const made = madeRows[0]?.made ?? 0;
-      if (made < QUEST_GOAL) {
-        return reply.code(409).send({
-          code: "quest_incomplete",
-          message: `Сделано ${made} из ${QUEST_GOAL} прогнозов`,
-        });
-      }
-      const claimed = await db
-        .select({ id: ledgerEntries.id })
-        .from(ledgerEntries)
-        .where(
-          and(
-            eq(ledgerEntries.customerId, customerId),
-            eq(ledgerEntries.sourceType, "quest_day"),
-            gte(ledgerEntries.createdAt, today),
-          ),
-        )
-        .limit(1);
-      if (claimed[0]) {
-        return reply.code(409).send({ code: "already_claimed", message: "Квест уже забран" });
-      }
-      await inTransaction(db, async (tx) => {
+      // Конкурентность: проверка и начисление — под advisory-локом
+      const result = await withClaimLock(db, `${customerId}:quest_day`, async (tx) => {
+        const today = utcStartOfDay();
+        const madeRows = await tx
+          .select({ made: sql<number>`count(*)::int` })
+          .from(choices)
+          .where(and(eq(choices.customerId, customerId), gte(choices.createdAt, today)));
+        const made = madeRows[0]?.made ?? 0;
+        if (made < QUEST_GOAL) {
+          return { incomplete: true as const, message: `Сделано ${made} из ${QUEST_GOAL} прогнозов` };
+        }
+        const claimed = await tx
+          .select({ id: ledgerEntries.id })
+          .from(ledgerEntries)
+          .where(
+            and(
+              eq(ledgerEntries.customerId, customerId),
+              eq(ledgerEntries.sourceType, "quest_day"),
+              gte(ledgerEntries.createdAt, today),
+            ),
+          )
+          .limit(1);
+        if (claimed[0]) {
+          return { claimed: true as const };
+        }
         await credit(tx, customerId, QUEST_REWARD, "Bonus", {
           sourceType: "quest_day",
           sourceId: { day: today.toISOString().slice(0, 10) },
         });
+        const balance = await getBalance(tx as unknown as import("@toys/store").Db, customerId);
+        return { amount: QUEST_REWARD, balance: Number(balance) };
       });
-      const balance = await getBalance(db, customerId);
-      return { amount: QUEST_REWARD, balance: Number(balance) };
+      if ("incomplete" in result) {
+        return reply.code(409).send({ code: "quest_incomplete", message: result.message });
+      }
+      if ("claimed" in result) {
+        return reply.code(409).send({ code: "already_claimed", message: "Квест уже забран" });
+      }
+      return result;
     },
   );
 
