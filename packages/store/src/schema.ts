@@ -52,6 +52,7 @@ export const customers = pgTable(
 
     // Напоминания ботом — opt-in (Профиль)
     remindersEnabled: boolean("reminders_enabled").notNull().default(false),
+    remindersLastSent: date("reminders_last_sent"),
 
     // Антифрод: последний IP (cf-connecting-ip за туннелем)
     lastIp: varchar("last_ip", { length: 64 }),

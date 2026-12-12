@@ -73,6 +73,23 @@ export function registerMeRoutes(app: FastifyInstance, db: Db): void {
     };
   });
 
+  app.patch(
+    "/me/reminders",
+    { preHandler: requireAuth },
+    async (req, reply): Promise<{ remindersEnabled: boolean }> => {
+      const customerId = req.customer?.customerId as string;
+      const parsed = z.object({ enabled: z.boolean() }).safeParse(req.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ code: "invalid_request", message: "enabled: boolean" });
+      }
+      await db
+        .update(customers)
+        .set({ remindersEnabled: parsed.data.enabled })
+        .where(eq(customers.id, customerId));
+      return { remindersEnabled: parsed.data.enabled };
+    },
+  );
+
   app.patch("/me", { preHandler: requireAuth }, async (req, reply) => {
     const parsed = UpdateMeBody.safeParse(req.body);
     if (!parsed.success) {

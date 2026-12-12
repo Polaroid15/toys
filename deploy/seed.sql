@@ -62,7 +62,8 @@ ON CONFLICT (code) DO UPDATE SET payload = EXCLUDED.payload, required_event_code
 INSERT INTO feature_flag (code, is_enabled, payload, required_event_code)
 VALUES
   ('stars_payments', false, '{}'::jsonb, NULL),
-  ('alpha_faucet', true, '{"threshold":200,"topUpTo":500}'::jsonb, NULL)
+  ('alpha_faucet', true, '{"threshold":200,"topUpTo":500}'::jsonb, NULL),
+  ('quests', true, '{}'::jsonb, NULL)
 ON CONFLICT (code) DO NOTHING;
 
 -- 3.5: призы лидерборда (топ-3 за день)

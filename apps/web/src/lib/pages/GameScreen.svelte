@@ -21,6 +21,8 @@
   let offline = $state(false);
   let lastWinBanner: { title: string; subtitle: string } | null = $state(null);
   let lastWinner = $state<{ title: string; imageUrl: string } | null>(null);
+  let refCode = $state<string | null>(null); // для шеринг-ссылки
+  let shareableWin = $state(false); // «По хвастаться» после твоей победы
   // фон варианта: загруженный в админке или сгенерированный по умолчанию
   let backgroundUrl = $state<string | null>(null);
   let secondChanceRoundId: number | null = $state(null);
@@ -94,6 +96,7 @@
       try {
         const me = await fetchMe();
         balance = me.balance;
+        refCode = me.referralCode;
       } catch {
         /* не критично для экрана */
       }
@@ -150,6 +153,7 @@
           (m) => myChoiceAmounts[m.id] !== undefined && m.isWin === true,
         );
         if (myWin) {
+          shareableWin = true;
           spawnConfetti();
           lastWinBanner = {
             title:
@@ -165,6 +169,7 @@
         secondChanceRoundId = myLost && !myWin ? event.round.roundId : null;
         myChoiceAmounts = {};
         chooserToyId = null; // раунд закрыт — модалка прогноза больше не нужна
+        setTimeout(() => (shareableWin = false), 4000); // «По хвастаться» живёт с баннером
       } else if (event.type === "balance") {
         balance = event.balance;
       }
@@ -202,6 +207,19 @@
       secondChanceRoundId = null;
       secondChanceBusy = false;
       setTimeout(() => (lastWinBanner = null), 3000);
+    }
+  }
+
+  function shareWin(): void {
+    const base = window.location.origin;
+    const text = refCode
+      ? `Угадываю игрушки в Toys и выигрываю кэпсы! Мой код: ${refCode}`
+      : "Угадываю игрушки в Toys!";
+    const url = `https://t.me/share/url?url=${encodeURIComponent(base)}&text=${encodeURIComponent(text)}`;
+    if (window.Telegram?.WebApp?.openTelegramLink) {
+      window.Telegram.WebApp.openTelegramLink(url);
+    } else {
+      window.open(url, "_blank");
     }
   }
 
@@ -304,6 +322,15 @@
   <div class="mb-3 rounded-2xl border border-brand/30 bg-brand/10 p-3 text-center">
     <div class="text-sm font-semibold text-brand">{lastWinBanner.title}</div>
     <div class="text-xs text-text-dim">{lastWinBanner.subtitle}</div>
+    {#if shareableWin}
+      <button
+        type="button"
+        class="mt-2 rounded-full bg-accent px-4 py-1.5 text-xs font-bold text-white shadow-cta"
+        onclick={shareWin}
+      >
+        Похвастаться друзьям
+      </button>
+    {/if}
   </div>
 {/if}
 

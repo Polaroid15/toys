@@ -138,6 +138,75 @@ export async function acceptLegal(version: string): Promise<void> {
   await call("/legal/accept", { method: "POST", body: JSON.stringify({ version }) });
 }
 
+export type SurpriseStatus = { surpriseOn: boolean; claimedToday: boolean };
+
+export async function fetchSurpriseStatus(): Promise<SurpriseStatus> {
+  return call<SurpriseStatus>("/alpha/surprise");
+}
+
+export async function claimSurprise(): Promise<{ amount: number; balance: number }> {
+  const res = await fetch(`${BASE}/alpha/surprise/claim`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${getToken()}` },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new ApiError(res.status, String(body.code ?? "error"), String(body.message ?? "ошибка"));
+  }
+  return body as { amount: number; balance: number };
+}
+
+export type QuestToday = {
+  flagOn: boolean;
+  goal: number;
+  reward: number;
+  made: number;
+  claimed: boolean;
+};
+
+export async function fetchQuestToday(): Promise<QuestToday> {
+  return call<QuestToday>("/quests/today");
+}
+
+export async function claimQuest(): Promise<{ amount: number; balance: number }> {
+  const res = await fetch(`${BASE}/quests/claim`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${getToken()}` },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new ApiError(res.status, String(body.code ?? "error"), String(body.message ?? "ошибка"));
+  }
+  return body as { amount: number; balance: number };
+}
+
+export type ReviveStatus = {
+  needRevive: boolean;
+  streak: number;
+  cost: number;
+  affordable: boolean;
+};
+
+export async function fetchStreakReviveStatus(): Promise<ReviveStatus> {
+  return call<ReviveStatus>("/streak/revive-status");
+}
+
+export async function reviveStreak(): Promise<{ streak: number; balance: number }> {
+  const res = await fetch(`${BASE}/streak/revive`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${getToken()}` },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new ApiError(res.status, String(body.code ?? "error"), String(body.message ?? "ошибка"));
+  }
+  return body as { streak: number; balance: number };
+}
+
+export async function setReminders(enabled: boolean): Promise<void> {
+  await call("/me/reminders", { method: "PATCH", body: JSON.stringify({ enabled }) });
+}
+
 export type AlphaStatus = {
   faucetOn: boolean;
   claimedToday: boolean;

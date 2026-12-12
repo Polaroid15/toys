@@ -1,11 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { Gift, UserRound } from "lucide-svelte";
-  import { fetchMe, updateUsername, ApiError } from "../api.js";
+  import { fetchMe, setReminders, updateUsername, ApiError } from "../api.js";
   import { navigate } from "../router.js";
   import type { MeResponse } from "@toys/shared";
 
   let me = $state<MeResponse | null>(null);
+  let remindersOn = $state(false);
   let name = $state("");
   let saving = $state(false);
   let message = $state("");
@@ -14,11 +15,22 @@
   onMount(async () => {
     try {
       me = await fetchMe();
+      remindersOn = me.remindersEnabled;
       name = me.username ?? "";
     } catch (err) {
       error = err instanceof Error ? err.message : "failed";
     }
   });
+
+  async function toggleReminders() {
+    const next = !remindersOn;
+    try {
+      await setReminders(next);
+      remindersOn = next;
+    } catch {
+      remindersOn = !next;
+    }
+  }
 
   async function save() {
     if (!me || saving || name.trim().length < 2) {
@@ -89,6 +101,26 @@
     </button>
   </div>
 
+  <div class="flex w-full items-center justify-between rounded-2xl border border-surface-raised bg-surface p-4">
+    <div>
+      <div class="text-sm">Напоминания</div>
+      <div class="text-xs text-text-dim">Стрик под угрозой, квесты, сюрпризы</div>
+    </div>
+    <button
+      type="button"
+      class="relative h-6 w-11 rounded-full transition-colors {remindersOn ? 'bg-brand' : 'bg-surface-raised'}"
+      onclick={toggleReminders}
+      aria-label="Напоминания"
+    >
+      <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all {remindersOn ? 'left-[22px]' : 'left-0.5'}"></span>
+    </button>
+  </div>
+
+  <div class="mt-6 rounded-xl border border-surface-raised bg-surface p-3 text-[11px] leading-snug text-text-dim">
+    Кэпсы — игровая валюта Toys. Выдаются бесплатно, не являются Telegram Stars,
+    не покупаются и не выводятся. Игра для лиц 18+.
+    <a class="text-brand underline" href="/legal/terms-ru.md" target="_blank" rel="noreferrer">Соглашение</a>
+  </div>
   <div class="mt-6 rounded-xl border border-surface-raised bg-surface p-3 text-[11px] leading-snug text-text-dim">
     Кэпсы — игровая валюта Toys. Выдаются бесплатно, не являются Telegram Stars,
     не покупаются и не выводятся. Игра для лиц 18+.

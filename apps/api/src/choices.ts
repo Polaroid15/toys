@@ -17,7 +17,7 @@ import {
   rounds,
   userBalances,
 } from "@toys/store";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gte, sql } from "drizzle-orm";
 import Redis from "ioredis";
 import { env } from "./env.js";
 
@@ -197,7 +197,7 @@ export async function makeChoice(
       return inserted[0]?.id as number;
     });
 
-    await maybeReferralBonus(db, customerId);
+    await maybeReferralBonus(db, customerId, input.amount);
 
     const bal = await getBalance(db, customerId);
     await publishBalanceEvent(customerId, Number(bal));
@@ -218,16 +218,22 @@ export async function makeChoice(
   }
 }
 
-/** Награда пригласившему за первый выбор приглашённого (один раз, флаг referral). */
-async function maybeReferralBonus(db: Db, customerId: string): Promise<void> {
-  const customerRow = (
+/**
+ * Рефералка (двусторонняя, один раз на пару, флаг referral):
+ *  - пригласившему +bonus за первый выбор приглашённого;
+ *  - приглашённому +inviteeBonus сразу.
+ * Антифрод: выбор ≥ minAmount; не более 3 бонусов/сутки пригласившему;
+ * отказ, если IP пригласившего и приглашённого совпали за 7 дней (мульт-ферма).
+ */
+async function maybeReferralBonus(db: Db, customerId: string, choiceAmount: number): Promise<void> {
+  const inviteeRow = (
     await db
-      .select({ referredBy: customers.referredBy })
+      .select({ referredBy: customers.referredBy, lastIp: customers.lastIp })
       .from(customers)
       .where(eq(customers.id, customerId))
       .limit(1)
   )[0];
-  if (!customerRow?.referredBy) {
+  if (!inviteeRow?.referredBy) {
     return;
   }
   const flag = (
@@ -236,14 +242,50 @@ async function maybeReferralBonus(db: Db, customerId: string): Promise<void> {
   if (!flag?.isEnabled) {
     return;
   }
-  const bonus = (flag.payload as { bonus?: number } | undefined)?.bonus ?? 200;
+  const payload = (flag.payload as { bonus?: number; inviteeBonus?: number; minAmount?: number } | undefined) ?? {};
+  const minAmount = payload.minAmount ?? 50;
+  if (choiceAmount < minAmount) {
+    return;
+  }
+  const referrerId = inviteeRow.referredBy as string;
+
+  const referrerRow = (
+    await db
+      .select({ lastIp: customers.lastIp })
+      .from(customers)
+      .where(eq(customers.id, referrerId))
+      .limit(1)
+  )[0];
+  // антифрод: мульт-ферма — совпал IP за 7 дней
+  if (
+    inviteeRow.lastIp &&
+    referrerRow?.lastIp &&
+    inviteeRow.lastIp === referrerRow.lastIp
+  ) {
+    return;
+  }
+  const weekAgo = new Date(Date.now() - 7 * 86_400_000);
+  const referrerBonusesToday = await db
+    .select({ used: sql<number>`count(*)::int` })
+    .from(ledgerEntries)
+    .where(
+      and(
+        eq(ledgerEntries.sourceType, "referral_bonus"),
+        eq(ledgerEntries.customerId, referrerId),
+        gte(ledgerEntries.createdAt, weekAgo),
+      ),
+    );
+  if ((referrerBonusesToday[0]?.used ?? 0) >= 3) {
+    return;
+  }
+
   const alreadyRewarded = await db
     .select({ id: ledgerEntries.id })
     .from(ledgerEntries)
     .where(
       and(
         eq(ledgerEntries.sourceType, "referral_bonus"),
-        eq(ledgerEntries.customerId, customerRow.referredBy),
+        eq(ledgerEntries.customerId, referrerId),
         sql`(${ledgerEntries.sourceId} ->> 'referred') = ${customerId}`,
       ),
     )
@@ -251,16 +293,24 @@ async function maybeReferralBonus(db: Db, customerId: string): Promise<void> {
   if (alreadyRewarded.length > 0) {
     return;
   }
+
+  const bonus = payload.bonus ?? 200;
+  const inviteeBonus = payload.inviteeBonus ?? 300;
   await inTransaction(db, async (tx) => {
-    await credit(tx, customerRow.referredBy as string, bonus, "Bonus", {
+    await credit(tx, referrerId, bonus, "Bonus", {
       sourceType: "referral_bonus",
       sourceId: { referred: customerId },
     });
+    await credit(tx, customerId, inviteeBonus, "Bonus", {
+      sourceType: "referral_invitee",
+      sourceId: { referrer: referrerId },
+    });
   });
   await publishBalanceEvent(
-    customerRow.referredBy,
-    Number(await getBalance(db, customerRow.referredBy)),
+    referrerId,
+    Number(await getBalance(db, referrerId)),
   );
+  await publishBalanceEvent(customerId, Number(await getBalance(db, customerId)));
 }
 
 /** Баланс по customerId (для сокет-уровня). */

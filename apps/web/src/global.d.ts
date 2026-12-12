@@ -4,6 +4,7 @@ interface TelegramWebApp {
   expand(): void;
   initData: string;
   colorScheme: "light" | "dark";
+  openTelegramLink(url: string): void;
   HapticFeedback: {
     impactOccurred(style: "light" | "medium" | "heavy"): void;
     notificationOccurred(type: "error" | "success" | "warning"): void;
