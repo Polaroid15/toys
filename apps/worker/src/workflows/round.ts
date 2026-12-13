@@ -23,7 +23,9 @@ export async function roundWorkflow(
   }
 
   for (let i = 0; i < snapshot.config.iterationsCount; i++) {
-    await sleep(snapshot.config.iterationMs);
+    // Драматургия: финал гонки замедляется — последние два такта вдвое дольше
+    const slowdown = i >= snapshot.config.iterationsCount - 2 ? 2 : 1;
+    await sleep(snapshot.config.iterationMs * slowdown);
     await act.roundIteration(snapshot.roundId, i);
   }
 

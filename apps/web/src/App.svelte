@@ -15,7 +15,7 @@
   fetchFeaturesActive,
   claimGift,
 } from "./lib/api.js";
-  import { applyTheme } from "./lib/themeClient.js";
+  import { applyCurrentTheme, DARK_THEME_UNLOCK_ROUNDS } from "./lib/themeClient.js";
   import type { Theme } from "@toys/shared";
   import TabBar from "./lib/components/TabBar.svelte";
   import Lobby from "./lib/pages/Lobby.svelte";
@@ -32,6 +32,30 @@
   let termsVersion = $state("1.0");
   let termsAge = $state(false);
   let termsBusy = $state(false);
+  // Онбординг «Как играть» — 3 карточки, один раз
+  let onboardingStep = $state<number | null>(null);
+  const ONBOARDING_SLIDES = [
+    {
+      emoji: "🕹️",
+      title: "Как играть",
+      text: "Окно выбора открыто 20 секунд — жми на игрушку, выбирай сумму и поддерживай.",
+    },
+    {
+      emoji: "🏁",
+      title: "Дальше — гонка",
+      text: "Очки игрушек растут случайно. Угадал победителя — забираешь долю фонда кэпсов.",
+    },
+    {
+      emoji: "🎁",
+      title: "Награды каждый день",
+      text: "Сюрприз дня, квест и стрик — вкладка «Награды». 10 раундов — и тёмная тема твоя.",
+    },
+  ];
+
+
+  const onboardingSlide = $derived(
+    onboardingStep !== null ? ONBOARDING_SLIDES[onboardingStep] : undefined,
+  );
   // Точка на «Наградах»: есть что забрать (сюрприз/квест/вход/стрик)
   let rewardPoint = $state(false);
   let rewardPointAt = 0;
@@ -77,10 +101,14 @@
         /* legal не критичен */
       }
       void refreshRewardPoint();
+      if (!localStorage.getItem("onboarding_seen") && !termsNeed) {
+        onboardingStep = 0;
+      }
       try {
         const t = await fetchTheme();
         activeEventCode = t.activeEvent;
-        applyTheme(t.theme);
+        // ивентовая тема поверх; иначе светлая база / тёмная награда (toggle в Профиле)
+        applyCurrentTheme(t.activeEvent ? t.theme : null);
       } catch {
         /* тема не критична */
       }
@@ -95,6 +123,16 @@
       authState = "error";
     }
   });
+
+  function onboardingNext(): void {
+    if (onboardingStep === null) return;
+    if (onboardingStep >= ONBOARDING_SLIDES.length - 1) {
+      localStorage.setItem("onboarding_seen", "1");
+      onboardingStep = null;
+      return;
+    }
+    onboardingStep += 1;
+  }
 
   async function acceptTerms() {
     if (termsBusy || !termsAge) return;
@@ -171,6 +209,28 @@
             onclick={acceptTerms}
           >
             {termsBusy ? "Секунду…" : "Принимаю и играю"}
+          </button>
+        </div>
+      </div>
+    {/if}
+    {#if onboardingSlide}
+      {@const slide = onboardingSlide}
+      <div class="fixed inset-0 z-[65] flex items-center justify-center bg-black/60 p-4">
+        <div class="w-full max-w-sm rounded-2xl border border-surface-raised bg-surface p-6 text-center pop-in">
+          <div class="text-5xl">{slide.emoji}</div>
+          <div class="mt-3 text-lg font-bold">{slide.title}</div>
+          <p class="mt-2 text-sm leading-snug text-text-dim">{slide.text}</p>
+          <div class="mt-4 flex justify-center gap-1.5">
+            {#each ONBOARDING_SLIDES as _, i (i)}
+              <span class="h-1.5 w-6 rounded-full {i === onboardingStep ? 'bg-brand' : 'bg-surface-raised'}"></span>
+            {/each}
+          </div>
+          <button
+            type="button"
+            class="mt-4 w-full rounded-full bg-brand py-2.5 text-sm font-semibold text-bg active:bg-brand-strong"
+            onclick={onboardingNext}
+          >
+            {(onboardingStep ?? 0) < ONBOARDING_SLIDES.length - 1 ? "Дальше" : "Понятно, поехали!"}
           </button>
         </div>
       </div>

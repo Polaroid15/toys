@@ -26,6 +26,9 @@
   let shareableWin = $state(false); // «По хвастаться» после твоей победы
   // Персональный итог раунда: игрок всегда видит свой результат явно
   let lastOutcome = $state<{ win: boolean; toy: string; stake: number } | null>(null);
+  // «+N» всплывает у баланс-чипа при любом начислении/списании
+  let balanceFly = $state<number | null>(null);
+  let balanceFlyTimer: ReturnType<typeof setTimeout> | null = null;
   // фон варианта: загруженный в админке или сгенерированный по умолчанию
   let backgroundUrl = $state<string | null>(null);
   let secondChanceRoundId: number | null = $state(null);
@@ -42,6 +45,14 @@
     round && round.state === "running" ? Math.min(100, (round.currentIteration / round.iterationsCount) * 100) : 0,
   );
   const maxPoints = $derived(round ? Math.max(...round.toys.map((m) => m.points), 1) : 1);
+  // Драматургия: последние два такта — «ФИНИШ» (сервер ещё и замедляет их ×2)
+  const isFinishing = $derived(
+    Boolean(
+      round &&
+        round.state === "running" &&
+        round.currentIteration >= round.iterationsCount - 2,
+    ),
+  );
   // честное описание режима: шанс угадать ↔ размер приза (без азартной лексики)
   const modeHint = $derived.by(() => {
     if (!round) return "";
@@ -186,6 +197,12 @@
         chooserToyId = null; // раунд закрыт — модалка прогноза больше не нужна
         setTimeout(() => (shareableWin = false), 4000); // «По хвастаться» живёт с баннером
       } else if (event.type === "balance") {
+        const delta = event.balance - balance;
+        if (delta !== 0) {
+          balanceFly = delta;
+          if (balanceFlyTimer) clearTimeout(balanceFlyTimer);
+          balanceFlyTimer = setTimeout(() => (balanceFly = null), 1600);
+        }
         balance = event.balance;
       }
     };
@@ -292,9 +309,16 @@
     <span aria-hidden="true">←</span> Варианты
   </button>
   <div class="flex items-center gap-1.5">
-    <div class="flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-sm font-semibold">
-      <Coins size={16} strokeWidth={1.5} class="text-brand" />
-      {balance}
+    <div class="relative">
+      <div class="flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-sm font-semibold">
+        <Coins size={16} strokeWidth={1.5} class="text-brand" />
+        {balance}
+      </div>
+      {#if balanceFly !== null}
+        <span class="fly-reward {balanceFly > 0 ? 'text-win' : 'text-red-400'}">
+          {balanceFly > 0 ? `+${balanceFly}` : balanceFly}
+        </span>
+      {/if}
     </div>
     <button
       type="button"
@@ -498,6 +522,9 @@
 
   {#if round.state === "running"}
     <div class="mt-2 rounded-2xl bg-brand/10 p-2 text-center text-xs font-medium text-brand">
+      {#if isFinishing}
+        <span class="finish-badge mr-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase text-white">Финиш</span>
+      {/if}
       Гонка очков — игрушки поднимаются к финишу!
     </div>
   {/if}

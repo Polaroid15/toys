@@ -2,11 +2,17 @@
   import { onMount } from "svelte";
   import { Gift, UserRound } from "lucide-svelte";
   import { fetchMe, setReminders, updateUsername, ApiError } from "../api.js";
+  import { DARK_THEME_UNLOCK_ROUNDS, isDarkThemeEnabled, setDarkThemeEnabled } from "../themeClient.js";
   import { navigate } from "../router.js";
+  import { hapticLight } from "../telegram.js";
   import type { MeResponse } from "@toys/shared";
 
   let me = $state<MeResponse | null>(null);
   let remindersOn = $state(false);
+  // Тёмная тема — разблокируемая награда: 10 раундов
+  let darkUnlocked = $state(false);
+  let darkOn = $state(false);
+  let roundsPlayed = $state(0);
   let name = $state("");
   let saving = $state(false);
   let message = $state("");
@@ -16,11 +22,21 @@
     try {
       me = await fetchMe();
       remindersOn = me.remindersEnabled;
+      roundsPlayed = me.roundsPlayed;
+      darkUnlocked = me.roundsPlayed >= DARK_THEME_UNLOCK_ROUNDS;
+      darkOn = isDarkThemeEnabled();
       name = me.username ?? "";
     } catch (err) {
       error = err instanceof Error ? err.message : "failed";
     }
   });
+
+  function toggleDark(on: boolean): void {
+    if (!darkUnlocked) return;
+    darkOn = on;
+    setDarkThemeEnabled(on);
+    hapticLight();
+  }
 
   async function toggleReminders() {
     const next = !remindersOn;
@@ -100,7 +116,26 @@
         <Gift size={16} strokeWidth={1.5} class="text-brand" />
       </button>
 
-      <div class="flex w-full items-center justify-between rounded-2xl border border-surface-raised bg-surface p-4">
+      <div class="flex w-full items-center justify-between rounded-2xl border border-surface-raised bg-surface p-4 {darkUnlocked ? '' : 'opacity-60'}">
+      <div>
+        <div class="text-sm">🌙 Тёмная тема {darkUnlocked ? "" : `· откроется после 10 раундов (${Math.min(roundsPlayed, 10)}/10)`}</div>
+        <div class="text-xs text-text-dim">{darkUnlocked ? "Награда за упорство — стиль ночной гонки" : "Продолжай играть — и ночной стиль твой"}</div>
+      </div>
+      {#if darkUnlocked}
+        <button
+          type="button"
+          class="relative h-6 w-11 shrink-0 rounded-full transition-colors {darkOn ? 'bg-brand' : 'bg-surface-raised'}"
+          onclick={() => toggleDark(!darkOn)}
+          aria-label="Тёмная тема"
+        >
+          <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all {darkOn ? 'left-[22px]' : 'left-0.5'}"></span>
+        </button>
+      {:else}
+        <span class="text-sm text-text-dim">🔒</span>
+      {/if}
+    </div>
+
+    <div class="flex w-full items-center justify-between rounded-2xl border border-surface-raised bg-surface p-4">
         <div>
           <div class="text-sm">Напоминания</div>
           <div class="text-xs text-text-dim">Стрик под угрозой, квесты, сюрпризы</div>

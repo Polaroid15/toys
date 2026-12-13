@@ -216,13 +216,17 @@ export type GameEvent = z.infer<typeof GameEventSchema>;
 
 export const REDIS_EVENTS_CHANNEL = "toys:events";
 
-/** Дефолтная тема Этапа 0: Pantone 14-4812 Aqua Splash (sRGB-приближение). */
+/**
+ * Дефолтная тема: светлая Aqua Splash — база игры.
+ * Тёмная тема — разблокируемая награда (web/themeClient DARK_PALETTE),
+ * ивентовая тема перекрывает обе.
+ */
 export const DEFAULT_THEME: Theme = {
   palette: {
-    brand: "#4FB8C4",
-    background: "#0D1B1E",
-    surface: "#13262A",
-    text: "#E8F4F5",
+    brand: "#2fa8b5",
+    background: "#eef9fa",
+    surface: "#13262a",
+    text: "#17323a",
   },
   assets: {},
   texts: {},

@@ -28,6 +28,7 @@
   let reviveBusy = $state(false);
   let reviveNote = $state("");
   let reviveDone = $state(false);
+  let loading = $state(true);
 
   onMount(async () => {
     try {
@@ -51,6 +52,7 @@
     } catch {
       revive = null;
     }
+    loading = false;
   });
 
   async function claimDaily() {
@@ -116,108 +118,117 @@
 
 <h1 class="mb-4 text-xl font-semibold">Награды</h1>
 
-{#if revive?.needRevive && !reviveDone}
-  <!-- Мега-CTA: воскресение стрика — главный призыв этой страницы -->
-  <div class="juicy-cta mb-4 flex items-center gap-3 rounded-2xl p-4">
-    <div class="text-4xl">🔥</div>
-    <div class="flex-1">
-      <div class="text-base font-extrabold text-white drop-shadow">Верни стрик — {revive.streak}🔥</div>
-      <div class="text-xs text-white/90">
-        {#if reviveNote}{reviveNote}{:else}Пропустил вчера — восстанови за {revive.cost} кэпсов{/if}
+{#if loading}
+  <!-- skeleton той же высоты: экран не прыгает при загрузке -->
+  <div class="flex flex-col gap-3">
+    {#each [0, 1, 2, 3] as i (i)}
+      <div class="h-[76px] animate-pulse rounded-2xl bg-surface"></div>
+    {/each}
+  </div>
+{:else}
+  <div class="flex flex-col gap-3">
+    {#if revive?.needRevive && !reviveDone}
+      <!-- Мега-CTA: воскресение стрика — главный призыв этой страницы -->
+      <div class="juicy-cta mb-1 flex items-center gap-3 rounded-2xl p-4">
+        <div class="text-4xl">🔥</div>
+        <div class="flex-1">
+          <div class="text-base font-extrabold text-white drop-shadow">Верни стрик — {revive.streak}🔥</div>
+          <div class="text-xs text-white/90">
+            {#if reviveNote}{reviveNote}{:else}Пропустил вчера — восстанови за {revive.cost} кэпсов{/if}
+          </div>
+        </div>
+        <button
+          type="button"
+          class="rounded-full bg-white px-4 py-2.5 text-sm font-extrabold text-accent-strong shadow-lg
+            {reviveBusy || revive.affordable === false ? 'opacity-70' : ''}"
+          disabled={reviveBusy}
+          onclick={reviveNow}
+        >
+          {reviveBusy ? "…" : revive.affordable === false ? "Мало кэпсов" : "Вернуть!"}
+        </button>
       </div>
-    </div>
-    <button
-      type="button"
-      class="rounded-full bg-white px-4 py-2.5 text-sm font-extrabold text-accent-strong shadow-lg
-        {reviveBusy || revive.affordable === false ? 'opacity-70' : ''}"
-      disabled={reviveBusy}
-      onclick={reviveNow}
-    >
-      {reviveBusy ? "…" : revive.affordable === false ? "Мало кэпсов" : "Вернуть!"}
-    </button>
+    {/if}
+
+    {#if surprise?.surpriseOn}
+      <div class="flex items-center gap-3 rounded-2xl border border-white bg-surface p-3 shadow-card">
+        <div class="text-3xl">🎁</div>
+        <div class="flex-1">
+          <div class="text-sm font-bold">Сюрприз дня</div>
+          <div class="text-xs text-text-dim">
+            {#if surpriseWon !== null}
+              <span class="pop-reward inline-block font-bold text-accent">+{surpriseWon} кэпсов!</span>
+            {:else if surprise.claimedToday}
+              Уже получен — приходи завтра
+            {:else}
+              Случайный бонус 25–150 кэпсов, раз в сутки
+            {/if}
+          </div>
+        </div>
+        <button
+          type="button"
+          class="juicy-cta rounded-full px-4 py-2.5 text-sm font-extrabold text-white shadow-cta
+            {surprise.claimedToday || surpriseWon !== null || surpriseBusy ? 'opacity-50 saturate-50' : ''}"
+          disabled={surpriseBusy || surprise.claimedToday || surpriseWon !== null}
+          onclick={claimSurpriseNow}
+        >
+          {surpriseBusy ? "…" : surprise.claimedToday || surpriseWon !== null ? "Завтра" : "Открыть"}
+        </button>
+      </div>
+    {/if}
+
+    {#if quest?.flagOn}
+      <div class="flex items-center gap-3 rounded-2xl border border-white bg-surface p-3 shadow-card">
+        <div class="text-3xl">🎯</div>
+        <div class="flex-1">
+          <div class="text-sm font-bold">Квест дня</div>
+          <div class="text-xs text-text-dim">
+            {#if quest.claimed}
+              Забрано — приходи завтра
+            {:else if questNote}
+              {questNote}
+            {:else}
+              Сделай {quest.goal} прогноза → +{quest.reward} кэпсов ({quest.made}/{quest.goal})
+            {/if}
+          </div>
+        </div>
+        <button
+          type="button"
+          class="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-bg
+            {quest.claimed || quest.made < quest.goal || questBusy ? 'opacity-40' : 'active:bg-brand-strong'}"
+          disabled={questBusy || quest.claimed || quest.made < quest.goal}
+          onclick={claimQuestNow}
+        >
+          {questBusy ? "…" : quest.claimed ? "Готово" : `+${quest.reward}`}
+        </button>
+      </div>
+    {/if}
+
+    {#if daily}
+      <div class="flex items-center justify-between rounded-2xl border border-brand/40 bg-brand/10 p-3">
+        <div>
+          <div class="text-sm font-semibold text-brand">Награда за вход · день {(daily.streak ?? 0) + 1}</div>
+          <div class="text-xs text-text-dim">
+            {daily.claimedToday ? `Завтра: +${daily.nextAmount} кэпсов` : `Сегодня: +${daily.nextAmount} кэпсов`}
+          </div>
+        </div>
+        <button
+          type="button"
+          class="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-bg active:bg-brand-strong {daily.claimedToday ? 'opacity-40' : ''}"
+          disabled={daily.claimedToday || claiming}
+          onclick={claimDaily}
+        >
+          {claiming ? "…" : daily.claimedToday ? "Забрано" : `+${daily.nextAmount}`}
+        </button>
+      </div>
+    {/if}
+
+    {#if !surprise?.surpriseOn && !quest?.flagOn && !daily}
+      <div class="rounded-2xl border border-surface-raised bg-surface p-8 text-center text-sm text-text-dim">
+        Награды появятся — загляни позже
+      </div>
+    {/if}
   </div>
 {/if}
-
-<div class="flex flex-col gap-3">
-  {#if surprise?.surpriseOn}
-    <div class="flex items-center gap-3 rounded-2xl border border-white bg-surface p-3 shadow-card">
-      <div class="text-3xl">🎁</div>
-      <div class="flex-1">
-        <div class="text-sm font-bold">Сюрприз дня</div>
-        <div class="text-xs text-text-dim">
-          {#if surpriseWon !== null}
-            <span class="pop-reward inline-block font-bold text-accent">+{surpriseWon} кэпсов!</span>
-          {:else if surprise.claimedToday}
-            Уже получен — приходи завтра
-          {:else}
-            Случайный бонус 25–150 кэпсов, раз в сутки
-          {/if}
-        </div>
-      </div>
-      <button
-        type="button"
-        class="juicy-cta rounded-full px-4 py-2.5 text-sm font-extrabold text-white shadow-cta
-          {surprise.claimedToday || surpriseWon !== null || surpriseBusy ? 'opacity-50 saturate-50' : ''}"
-        disabled={surpriseBusy || surprise.claimedToday || surpriseWon !== null}
-        onclick={claimSurpriseNow}
-      >
-        {surpriseBusy ? "…" : surprise.claimedToday || surpriseWon !== null ? "Завтра" : "Открыть"}
-      </button>
-    </div>
-  {/if}
-
-  {#if quest?.flagOn}
-    <div class="flex items-center gap-3 rounded-2xl border border-white bg-surface p-3 shadow-card">
-      <div class="text-3xl">🎯</div>
-      <div class="flex-1">
-        <div class="text-sm font-bold">Квест дня</div>
-        <div class="text-xs text-text-dim">
-          {#if quest.claimed}
-            Забрано — приходи завтра
-          {:else if questNote}
-            {questNote}
-          {:else}
-            Сделай {quest.goal} прогноза → +{quest.reward} кэпсов ({quest.made}/{quest.goal})
-          {/if}
-        </div>
-      </div>
-      <button
-        type="button"
-        class="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-bg
-          {quest.claimed || quest.made < quest.goal || questBusy ? 'opacity-40' : 'active:bg-brand-strong'}"
-        disabled={questBusy || quest.claimed || quest.made < quest.goal}
-        onclick={claimQuestNow}
-      >
-        {questBusy ? "…" : quest.claimed ? "Готово" : `+${quest.reward}`}
-      </button>
-    </div>
-  {/if}
-
-  {#if daily}
-    <div class="flex items-center justify-between rounded-2xl border border-brand/40 bg-brand/10 p-3">
-      <div>
-        <div class="text-sm font-semibold text-brand">Награда за вход · день {(daily.streak ?? 0) + 1}</div>
-        <div class="text-xs text-text-dim">
-          {daily.claimedToday ? `Завтра: +${daily.nextAmount} кэпсов` : `Сегодня: +${daily.nextAmount} кэпсов`}
-        </div>
-      </div>
-      <button
-        type="button"
-        class="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-bg active:bg-brand-strong {daily.claimedToday ? 'opacity-40' : ''}"
-        disabled={daily.claimedToday || claiming}
-        onclick={claimDaily}
-      >
-        {claiming ? "…" : daily.claimedToday ? "Забрано" : `+${daily.nextAmount}`}
-      </button>
-    </div>
-  {/if}
-
-  {#if !surprise?.surpriseOn && !quest?.flagOn && !daily}
-    <div class="rounded-2xl border border-surface-raised bg-surface p-8 text-center text-sm text-text-dim">
-      Награды появятся — загляни позже
-    </div>
-  {/if}
-</div>
 
 <div class="mt-6 rounded-xl border border-surface-raised bg-surface p-3 text-[11px] leading-snug text-text-dim">
   Кэпсы — игровая валюта Toys. Выдаются бесплатно, не являются Telegram Stars,
