@@ -1,0 +1,12 @@
+# Только для браузера на этом Mac. Не использовать с публичным туннелем.
+services:
+  api:
+    environment:
+      NODE_ENV: development
+      JWT_SECRET: ${LOCAL_GUEST_SECRET:?Use deploy/local-up.sh}
+      LOCAL_GUEST: "true"
+      ALLOW_DEV_AUTH: "false"
+      TELEGRAM_BOT_TOKEN: ""
+      ADMIN_TELEGRAM_IDS: ""
+    volumes:
+      - ./data/local-web:/toys/web-dist:ro

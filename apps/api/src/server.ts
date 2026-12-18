@@ -1,23 +1,24 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import fastifyStatic from "@fastify/static";
 import rateLimit from "@fastify/rate-limit";
+import fastifyStatic from "@fastify/static";
 import { Client, Connection } from "@temporalio/client";
 import type { ThemeResponse } from "@toys/shared";
 import { createDb } from "@toys/store";
 import Fastify from "fastify";
-import { registerBotRoutes } from "./bot.js";
 import { env } from "./env.js";
 import { startOtel } from "./otel.js";
-import { registerAlphaRoutes } from "./routes/alpha.js";
 import { registerAdminRoutes } from "./routes/admin.js";
+import { registerAlbum } from "./routes/album.js";
+import { registerAlphaRoutes } from "./routes/alpha.js";
+import { registerAnalytics } from "./routes/analytics.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerDailyRoutes } from "./routes/daily.js";
 import { registerGameRoutes } from "./routes/games.js";
 import { registerLeaderboardRoutes } from "./routes/leaderboard.js";
 import { registerLegalRoutes } from "./routes/legal.js";
-import { registerQuestRoutes } from "./routes/quests.js";
 import { registerMeRoutes } from "./routes/me.js";
+import { registerQuestRoutes } from "./routes/quests.js";
 import { registerReferralRoutes } from "./routes/referrals.js";
 import { registerSeasonalRoutes } from "./routes/seasonal.js";
 import { registerSecondChanceRoutes } from "./routes/secondChance.js";
@@ -89,11 +90,12 @@ await app.register(rateLimit, { global: true, max: 300, timeWindow: "1 minute" }
 registerAuthRoutes(app, db);
 registerAlphaRoutes(app, db);
 registerMeRoutes(app, db);
+registerAlbum(app, db);
 registerGameRoutes(app, db);
 registerLeaderboardRoutes(app, db);
 registerLegalRoutes(app, db);
 registerQuestRoutes(app, db);
-registerBotRoutes(app, db, temporal);
+registerAnalytics(app, db);
 registerAdminRoutes(app, db, temporal);
 registerSeasonalRoutes(app, db);
 registerDailyRoutes(app, db);
@@ -131,9 +133,32 @@ const webDist = process.env.WEB_DIST;
 if (webDist && existsSync(webDist)) {
   await app.register(fastifyStatic, { root: webDist, prefix: "/", decorateReply: false });
   const indexHtmlPath = resolve(webDist, "index.html");
-  const apiPrefixes = ["/games", "/auth", "/me", "/leaderboard", "/theme", "/seasonal", "/daily", "/second-chance", "/admin", "/bot", "/topup", "/alpha", "/quests", "/streak", "/legal", "/health"];
+  const apiPrefixes = [
+    "/games",
+    "/auth",
+    "/me",
+    "/leaderboard",
+    "/theme",
+    "/seasonal",
+    "/daily",
+    "/second-chance",
+    "/admin",
+    "/bot",
+    "/analytics",
+    "/topup",
+    "/alpha",
+    "/quests",
+    "/streak",
+    "/legal",
+    "/health",
+  ];
   app.setNotFoundHandler((req, reply) => {
-    if (req.method === "GET" && !apiPrefixes.some((p) => req.url === p || req.url.startsWith(`${p}/`) || req.url.startsWith(`${p}?`))) {
+    if (
+      req.method === "GET" &&
+      !apiPrefixes.some(
+        (p) => req.url === p || req.url.startsWith(`${p}/`) || req.url.startsWith(`${p}?`),
+      )
+    ) {
       // читаешь каждый раз: пересборка фронта видна без рестарта api
       return reply.type("text/html; charset=utf-8").send(readFileSync(indexHtmlPath, "utf8"));
     }
@@ -143,7 +168,7 @@ if (webDist && existsSync(webDist)) {
   app.log.warn("WEB_DIST not set — фронт раздаётся отдельно (dev 5173)");
 }
 
-const sockets = await setupSockets(app.server);
+const sockets = await setupSockets(app.server, db);
 
 const shutdown = async () => {
   await sockets.close();

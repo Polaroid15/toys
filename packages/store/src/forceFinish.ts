@@ -11,26 +11,32 @@ export type ForceFinishResult = { refunded: number; wasFinished: boolean };
  * Боты (is_bot) — только пометка выбора, без движения кошелька.
  */
 export async function forceFinishRound(db: Db, roundId: number): Promise<ForceFinishResult> {
-  const roundRows = await db.select().from(rounds).where(eq(rounds.id, roundId)).limit(1);
-  const round = roundRows[0];
-  if (!round || round.state === "finished") {
-    return { refunded: 0, wasFinished: true };
-  }
+  return inTransaction(db, async (tx) => {
+    const roundRows = await tx
+      .select()
+      .from(rounds)
+      .where(eq(rounds.id, roundId))
+      .for("update")
+      .limit(1);
+    const round = roundRows[0];
+    if (!round || round.state === "finished") {
+      return { refunded: 0, wasFinished: true };
+    }
 
-  const choiceRows = await db
-    .select({
-      id: choices.id,
-      customerId: choices.customerId,
-      amount: choices.amount,
-      isWin: choices.isWin,
-      isBot: customers.isBot,
-    })
-    .from(choices)
-    .innerJoin(customers, eq(customers.id, choices.customerId))
-    .where(and(eq(choices.roundId, roundId), isNull(choices.isWin)));
+    const choiceRows = await tx
+      .select({
+        id: choices.id,
+        customerId: choices.customerId,
+        amount: choices.amount,
+        isWin: choices.isWin,
+        isBot: customers.isBot,
+      })
+      .from(choices)
+      .innerJoin(customers, eq(customers.id, choices.customerId))
+      .where(and(eq(choices.roundId, roundId), isNull(choices.isWin)));
 
-  const affected = new Set<string>();
-  await inTransaction(db, async (tx) => {
+    const affected = new Set<string>();
+
     for (const c of choiceRows) {
       await tx
         .update(choices)
@@ -49,6 +55,6 @@ export async function forceFinishRound(db: Db, roundId: number): Promise<ForceFi
       .update(rounds)
       .set({ state: "finished", finishedAt: new Date() })
       .where(eq(rounds.id, roundId));
+    return { refunded: affected.size, wasFinished: false };
   });
-  return { refunded: affected.size, wasFinished: false };
 }

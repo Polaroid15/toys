@@ -39,7 +39,7 @@
     minChoice: number; maxChoice: number; rtpBps: number;
     choiceWindowSec: number; gapBetweenRoundsSec: number;
     iterationsCount: number; iterationMs: number; maxStepPerIteration: number;
-    toysPerRound: number; winnerMode: "single" | "podium3";
+    toysPerRound: number; winnerMode: "single" | "podium3" | "olymp";
     goldenChanceBps: number; golden: boolean;
   };
   let cfg: RoundCfg | null = $state(null);
@@ -417,7 +417,7 @@
                   <span>
                     <span class="block font-medium {selectedSlug === game.slug ? 'text-brand' : ''}">{game.title}</span>
                     <span class="block text-xs text-text-dim">
-                      /{game.slug} · окно {game.config?.choiceWindowSec ?? 20} сек · платформа {(((10000 - (game.config?.rtpBps ?? 9500)) / 100)).toFixed(1)}%
+                      /{game.slug} · окно {game.config?.choiceWindowSec ?? 12} сек · доля платформы 0–8%
                     </span>
                   </span>
                 </button>
@@ -487,7 +487,7 @@
             </label>
             <label class="flex flex-col gap-1 text-xs text-text-dim">
               Такт гонки, мс
-              <input type="number" min="500" max="10000" step="500" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.iterationMs} />
+              <input type="number" min="500" max="10000" step="250" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.iterationMs} />
               <span class="text-[10px] leading-tight">500–10000 · длительность одного шага</span>
             </label>
             <label class="flex flex-col gap-1 text-xs text-text-dim">
@@ -513,21 +513,18 @@
             <label class="flex flex-col gap-1 text-xs text-text-dim">
               Шанс золотого раунда
               <input type="number" min="0" max="5000" step="100" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.goldenChanceBps} />
-              <span class="text-[10px] leading-tight">0–5000 bps · 1500 = 15% раундов «×2», платформа берёт 0%</span>
+              <span class="text-[10px] leading-tight">0–5000 bps · 1500 = 15% золотых раундов, платформа берёт 0%</span>
             </label>
             <label class="flex flex-col gap-1 text-xs text-text-dim">
               Победители
               <select class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.winnerMode}>
                 <option value="single">один</option>
+                <option value="olymp">Олимп · вертикально, один лидер</option>
                 <option value="podium3">тройка лидеров</option>
               </select>
               <span class="text-[10px] leading-tight">подиум: приз делится между тройкой</span>
             </label>
-            <label class="flex flex-col gap-1 text-xs text-text-dim">
-              Возврат игрокам (RTP), bps
-              <input type="number" min="0" max="10000" class="rounded-xl border border-surface bg-transparent p-2 text-sm text-text outline-none" bind:value={cfg.rtpBps} />
-              <span class="text-[10px] leading-tight">0–10000 · платформе уходит {(100 - cfg.rtpBps / 100).toFixed(1)}% фонда</span>
-            </label>
+            <label class="text-xs text-text-dim">Доля едина на сутки UTC. В золотых гонках 0%.</label>
           </div>
           <div class="flex items-center gap-3">
             <button type="button" class="rounded-xl bg-brand px-4 py-1.5 text-xs font-semibold text-bg" onclick={saveConfig}>

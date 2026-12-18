@@ -21,7 +21,7 @@ services:
       POSTGRES_PASSWORD: toys
       POSTGRES_DB: toys
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql
       - ./postgres-init:/docker-entrypoint-initdb.d:ro
@@ -36,7 +36,7 @@ services:
     profiles: ["dev", "full"]
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -59,7 +59,7 @@ services:
       POSTGRES_SEEDS: postgres
       TEMPORAL_ADDRESS: temporal:7233
     ports:
-      - "7233:7233"
+      - "127.0.0.1:7233:7233"
 
   temporal-ui:
     image: temporalio/ui:2.32.0
@@ -70,7 +70,7 @@ services:
     environment:
       TEMPORAL_ADDRESS: temporal:7233
     ports:
-      - "8233:8080"
+      - "127.0.0.1:8233:8080"
 
   api:
     build:
@@ -90,19 +90,20 @@ services:
     environment:
       <<: *api-env
       PORT: 3000
+      JWT_SECRET: ${JWT_SECRET:-}
       CONTENT_DIR: /toys/content
       UPLOADS_DIR: /toys/uploads
       WEB_DIST: ${WEB_DIST:-/toys/web-dist}
       ALLOW_DEV_AUTH: ${ALLOW_DEV_AUTH:-false}
       ADMIN_TELEGRAM_IDS: ${ADMIN_TELEGRAM_IDS:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
-      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-local-dev}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
-      - ../content:/toys/content:ro       # контент ивентов/вариантов — без пересборки образа
-      - ../uploads:/toys/uploads          # загруженные фоны вариантов (rw)
-      - ${WEB_DIST_HOST:-../apps/web/dist}:/toys/web-dist:ro  # собранный фронт (alpha-up.sh)
+      - ../content:/toys/content:ro # контент ивентов/вариантов — без пересборки образа
+      - ../uploads:/toys/uploads # загруженные фоны вариантов (rw)
+      - ${WEB_DIST_HOST:-../apps/web/dist}:/toys/web-dist:ro # собранный фронт (alpha-up.sh)
     command: ["pnpm", "--filter", "@toys/api", "start"]
 
   worker:
@@ -138,7 +139,7 @@ services:
     profiles: ["full"]
     restart: unless-stopped
     ports:
-      - "3001:3000"
+      - "127.0.0.1:3001:3000"
     volumes:
       - grafanadata:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
@@ -151,7 +152,7 @@ services:
       - ./loki/config.yml:/etc/loki/local-config.yaml:ro
     command: ["-config.file=/etc/loki/local-config.yaml"]
     ports:
-      - "3100:3100"
+      - "127.0.0.1:3100:3100"
 
   alloy:
     image: grafana/alloy:latest

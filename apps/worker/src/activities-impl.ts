@@ -4,13 +4,15 @@ import {
   computeAwards,
   computeAwardsPodium,
   mergeTheme,
-  pickWinner,
+  nextFeeBps,
   pickWinners,
   pointsForRound,
+  settleAlpha,
 } from "@toys/game-core";
 import {
   DEFAULT_ROUND_CONFIG,
   DEFAULT_THEME,
+  drawRace,
   REDIS_EVENTS_CHANNEL,
   type RoundConfig,
   RoundConfigSchema,
@@ -28,14 +30,14 @@ import {
   getBalance,
   inTransaction,
   ledgerEntries,
-  toys,
   metricDaily,
   payments,
   pointsEntries,
-  roundToys,
   rounds,
+  roundToys,
   seasonalEvents,
   forceFinishRound as storeForceFinish,
+  toys,
 } from "@toys/store";
 import { and, asc, desc, eq, gte, inArray, like, lt, sql } from "drizzle-orm";
 import Redis from "ioredis";
@@ -54,11 +56,43 @@ const PLATFORM_CUSTOMER_ID =
  * workflow-код только читает их результаты.
  */
 export function makeRoundActivities(deps: RoundActivitiesDeps) {
-  const { db }: { db: Db } = createDb(deps.dbUrl);
+  const { db } = createDb(deps.dbUrl);
   const redis = new Redis(deps.redisUrl);
-
-  async function publish(event: unknown): Promise<void> {
+  return roundActivities(db, async (event) => {
     await redis.publish(REDIS_EVENTS_CHANNEL, JSON.stringify(event));
+  });
+}
+
+export function roundActivities(db: Db, publish: (event: unknown) => Promise<void>) {
+  let cachedDay: { day: string; fee: number } | undefined;
+  async function dailyFee() {
+    const day = new Date().toISOString().slice(0, 10);
+    if (cachedDay?.day === day) return cachedDay.fee;
+    const latest = (
+      await db.execute<{ day: string; fee: number }>(
+        sql`SELECT day::text,fee_bps AS fee FROM alpha_day ORDER BY day DESC LIMIT 1`,
+      )
+    ).rows[0];
+    if (latest?.day === day) {
+      cachedDay = latest;
+      return latest.fee;
+    }
+    const history = await db.execute<{
+      volume: number;
+      net: number;
+      eligible: number;
+      fees: number;
+    }>(sql`
+      SELECT volume::float8,net::float8,eligible::float8,fees::float8 FROM alpha_flow ORDER BY day`);
+    const fee = nextFeeBps(history.rows, latest?.fee);
+    await db.execute(sql`DELETE FROM analytics_daily WHERE day<${day}::date-30`);
+    await db.execute(sql`INSERT INTO alpha_day VALUES(${day},${fee}) ON CONFLICT DO NOTHING`);
+    const saved = (
+      await db.execute<{ fee: number }>(sql`SELECT fee_bps AS fee FROM alpha_day WHERE day=${day}`)
+    ).rows[0];
+    if (!saved) throw Error("missing daily rate");
+    cachedDay = { day, fee: saved.fee };
+    return saved.fee;
   }
 
   async function gameSlugOf(roundId: number): Promise<string> {
@@ -109,24 +143,26 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
     // Ротация: если доступных игрушек больше toysPerRound — случайная выборка
     // на каждый раунд (шанс угадать выше, состав «свежее»).
     const available = await db
-      .select({ id: toys.id })
+      .select({ id: toys.id, cardNumber: toys.cardNumber })
       .from(toys)
       .where(and(eq(toys.gameId, gameId), eq(toys.isAvailable, true)));
     const take = Math.min(config.toysPerRound, available.length);
-    const board = available
-      .slice()
-      .sort(() => Math.random() - 0.5)
-      .slice(0, take);
+    const { board, standard } = drawRace(game.slug, available, take, Math.random);
     if (board.length < 2) {
       throw new Error(`game ${gameId} needs ≥2 available toys, has ${available.length}`);
     }
-    board.sort((a, b) => a.id - b.id); // стабильный порядок колонок по id
 
     // Золотой раунд: с шансом goldenChanceBps платформа не берёт долю — весь фонд игрокам
     const golden = Math.random() * 10_000 < config.goldenChanceBps;
-    const snapshotConfig: RoundConfig = golden
-      ? { ...config, golden: true, rtpBps: 10_000 }
-      : config;
+    const fee = await dailyFee();
+    const snapshotConfig: RoundConfig = {
+      ...config,
+      collection: standard ? 1 : undefined,
+      neuralDeck: undefined,
+      economyVersion: 2,
+      golden,
+      rtpBps: golden ? 10000 : 10000 - fee,
+    };
 
     const created = await db
       .insert(rounds)
@@ -151,7 +187,11 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
     log.info(`round ${roundId} started for ${game.slug}`);
     await publish({ type: "board", gameId, round: await roundDto(roundId) });
 
-    return { roundId, choiceWindowMs: snapshotConfig.choiceWindowSec * 1000, config: snapshotConfig };
+    return {
+      roundId,
+      choiceWindowMs: snapshotConfig.choiceWindowSec * 1000,
+      config: snapshotConfig,
+    };
   }
 
   async function roundIteration(roundId: number, iterationIndex: number): Promise<void> {
@@ -187,7 +227,7 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
         // окно выбора кончилось — гонка пошла (до этого флип был потерян: UI показывал «Выбор открыт 0»)
         ...(iterationIndex === 0 ? { state: "running" as const } : {}),
       })
-      .where(eq(rounds.id, roundId));
+      .where(and(eq(rounds.id, roundId), inArray(rounds.state, ["choosing", "running"])));
 
     const dto = await roundDto(roundId);
     await publish({ type: "board", gameId: dto.gameId, round: dto });
@@ -195,79 +235,99 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
 
   async function roundFinalize(roundId: number): Promise<{ winnerToyId: number | null }> {
     const log = Context.current().log;
-    const roundRows = await db.select().from(rounds).where(eq(rounds.id, roundId)).limit(1);
-    const round = roundRows[0];
-    if (!round) {
-      throw new Error(`round ${roundId} not found`);
-    }
-    if (round.state === "finished") {
-      // Повторный вызов (ретрай активности / раунд уже закрыт force-finish):
-      // деньги разведены, повторное начисление недопустимо.
-      log.warn(`round ${roundId} already finished — skip finalize`);
-      return { winnerToyId: null };
-    }
-    const config = RoundConfigSchema.parse(round.config);
-    const gameId = round.gameId;
+    const result = await inTransaction(db, async (tx) => {
+      const roundRows = await tx
+        .select()
+        .from(rounds)
+        .where(eq(rounds.id, roundId))
+        .for("update")
+        .limit(1);
+      const round = roundRows[0];
+      if (!round) {
+        throw new Error(`round ${roundId} not found`);
+      }
+      if (round.state === "finished") {
+        // Повторный вызов (ретрай активности / раунд уже закрыт force-finish):
+        // деньги разведены, повторное начисление недопустимо.
+        log.warn(`round ${roundId} already finished — skip finalize`);
+        return null;
+      }
+      const config = RoundConfigSchema.parse(round.config);
+      const gameId = round.gameId;
 
-    const rmRows = await db
-      .select({
-        rmId: roundToys.id,
-        toyId: roundToys.toyId,
-        points: roundToys.points,
-        orderNumber: roundToys.orderNumber,
-        totalChoice: roundToys.totalChoice,
-      })
-      .from(roundToys)
-      .where(eq(roundToys.roundId, roundId));
+      const rmRows = await tx
+        .select({
+          rmId: roundToys.id,
+          toyId: roundToys.toyId,
+          points: roundToys.points,
+          orderNumber: roundToys.orderNumber,
+          totalChoice: roundToys.totalChoice,
+        })
+        .from(roundToys)
+        .where(eq(roundToys.roundId, roundId));
 
-    // Победители: один или тройка лидеров (подиум) — по режиму варианта.
-    const winners = pickWinners(
-      rmRows.map((r) => ({ toyId: r.toyId, points: r.points, orderNumber: r.orderNumber })),
-      config.winnerMode === "podium3" ? 3 : 1,
-    );
-    const winnerToyId = winners[0] ?? null;
+      // Победители: один или тройка лидеров (подиум) — по режиму варианта.
+      const winners = pickWinners(
+        rmRows.map((r) => ({ toyId: r.toyId, points: r.points, orderNumber: r.orderNumber })),
+        config.winnerMode === "podium3" ? 3 : 1,
+      );
+      const winnerToyId = winners[0] ?? null;
 
-    const choiceRows = await db
-      .select({
-        id: choices.id,
-        customerId: choices.customerId,
-        toyId: choices.toyId,
-        amount: choices.amount,
-        insured: choices.insured,
-        isBot: customers.isBot,
-      })
-      .from(choices)
-      .innerJoin(customers, eq(customers.id, choices.customerId))
-      .where(eq(choices.roundId, roundId));
-    const choiceInputs = choiceRows.map((c) => ({
-      choiceId: c.id,
-      customerId: c.customerId,
-      toyId: Number(c.toyId),
-      amount: Number(c.amount),
-    }));
-    const botOwners = new Set(choiceRows.filter((c) => c.isBot).map((c) => c.id));
+      const choiceRows = await tx
+        .select({
+          id: choices.id,
+          customerId: choices.customerId,
+          toyId: choices.toyId,
+          amount: choices.amount,
+          insured: choices.insured,
+          isBot: customers.isBot,
+        })
+        .from(choices)
+        .innerJoin(customers, eq(customers.id, choices.customerId))
+        .where(eq(choices.roundId, roundId));
+      const choiceInputs = choiceRows.map((c) => ({
+        choiceId: c.id,
+        customerId: c.customerId,
+        toyId: Number(c.toyId),
+        amount: Number(c.amount),
+      }));
+      const botOwners = new Set(choiceRows.filter((c) => c.isBot).map((c) => c.id));
 
-    const { awards, fund, platformShare } =
-      config.winnerMode === "podium3"
-        ? computeAwardsPodium(choiceInputs, winners, config.rtpBps)
-        : computeAwards(choiceInputs, winnerToyId ?? -1, config.rtpBps);
+      const { awards, fund, platformShare } =
+        config.economyVersion === 2
+          ? settleAlpha(
+              choiceInputs.filter((c) => !botOwners.has(c.choiceId)),
+              winners,
+              config.rtpBps,
+            )
+          : config.winnerMode === "podium3"
+            ? computeAwardsPodium(choiceInputs, winners, config.rtpBps)
+            : computeAwards(choiceInputs, winnerToyId ?? -1, config.rtpBps);
 
-    await inTransaction(db, async (tx) => {
       for (const rm of rmRows) {
         await tx
           .update(roundToys)
           .set({ isWin: winners.includes(rm.toyId) })
           .where(eq(roundToys.id, rm.rmId));
       }
+      const participants = new Set<string>();
       for (const a of awards) {
         await tx
           .update(choices)
           .set({ awardAmount: BigInt(a.award), isWin: a.isWin })
           .where(eq(choices.id, a.choiceId));
 
-        if (a.award > 0 && !botOwners.has(a.choiceId)) {
+        const award = a.isRefund ? 0 : a.award - (a.returnAmount ?? 0);
+        const returned = a.award - award;
+        if (returned > 0 && !botOwners.has(a.choiceId)) {
+          await credit(tx, a.customerId, returned, "Refund", {
+            sourceType: "round",
+            sourceId: { roundId, choiceId: a.choiceId },
+          });
+        }
+        if (award > 0 && !botOwners.has(a.choiceId)) {
           // Боты не получают призов: award записан для статистики, кошелёк не трогаем.
-          await credit(tx, a.customerId, a.award, a.isRefund ? "Refund" : "Award", {
+          await credit(tx, a.customerId, award, "Award", {
             sourceType: "round",
             sourceId: { roundId, choiceId: a.choiceId },
           });
@@ -277,13 +337,17 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
         if (botOwners.has(a.choiceId)) {
           continue;
         }
-        const award = a.isRefund ? 0 : a.award;
+
         const participationPts = pointsForRound(config.pointsRule, {
           hadChoice: true,
           awardAmount: 0,
         });
         const winPts = pointsForRound(config.pointsRule, { hadChoice: false, awardAmount: award });
-        if (participationPts > 0) {
+        if (
+          participationPts > 0 &&
+          (config.economyVersion !== 2 || !participants.has(a.customerId))
+        ) {
+          participants.add(a.customerId);
           await tx.insert(pointsEntries).values({
             customerId: a.customerId,
             gameId,
@@ -306,7 +370,7 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
       // Угадал её (победа или тройка подиума) → приз удваивается доп-начислением.
       let darkHorsePaid = 0n;
       const fundedToys = rmRows.filter((r) => r.totalChoice > 0n);
-      if (fundedToys.length > 1) {
+      if (config.economyVersion !== 2 && fundedToys.length > 1) {
         const darkHorse = fundedToys.reduce((min, r) =>
           r.totalChoice < min.totalChoice ? r : min,
         );
@@ -362,8 +426,10 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
         .update(rounds)
         .set({ state: "finished", finishedAt: new Date() })
         .where(eq(rounds.id, roundId));
+      return { awards, gameId, winnerToyId, fund };
     });
-
+    if (!result) return { winnerToyId: null };
+    const { awards, gameId, winnerToyId, fund } = result;
     for (const customerId of new Set(awards.map((a) => a.customerId))) {
       const bal = await getBalance(db, customerId);
       await publish({ type: "balance", customerId, balance: Number(bal) });
@@ -534,7 +600,7 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
   ): Promise<{ placed: number }> {
     const roundRows = await db.select().from(rounds).where(eq(rounds.id, roundId)).limit(1);
     const round = roundRows[0];
-    if (!round || round.state !== "choosing") {
+    if (round?.state !== "choosing" || RoundConfigSchema.parse(round.config).economyVersion === 2) {
       return { placed: 0 };
     }
     const settings = (
@@ -581,11 +647,19 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
       }
       const span = Number(settings.amountMax - settings.amountMin) + 1;
       const amount = settings.amountMin + BigInt(Math.floor(Math.random() * span));
-      const totals = new Map(
-        rmRows.map((r) => [r.rmId, { total: r.totalChoice, users: r.usersCount }]),
-      );
-      const cur = totals.get(rm.rmId) ?? { total: 0n, users: 0 };
-      await inTransaction(db, async (tx) => {
+      const added = await inTransaction(db, async (tx) => {
+        const [current] = await tx
+          .select({ state: rounds.state })
+          .from(rounds)
+          .where(eq(rounds.id, roundId))
+          .for("update");
+        if (current?.state !== "choosing") return false;
+        const [prior] = await tx
+          .select({ id: choices.id })
+          .from(choices)
+          .where(and(eq(choices.roundId, roundId), eq(choices.customerId, bot.id)))
+          .limit(1);
+        if (prior) return false;
         await tx.insert(choices).values({
           customerId: bot.id,
           gameId: round.gameId,
@@ -596,10 +670,14 @@ export function makeRoundActivities(deps: RoundActivitiesDeps) {
         });
         await tx
           .update(roundToys)
-          .set({ totalChoice: cur.total + amount, usersCount: cur.users + 1 })
+          .set({
+            totalChoice: sql`${roundToys.totalChoice} + ${amount}`,
+            usersCount: sql`${roundToys.usersCount} + 1`,
+          })
           .where(eq(roundToys.id, rm.rmId));
+        return true;
       });
-      placed++;
+      if (added) placed++;
     }
     if (placed > 0) {
       const dto = await roundDto(roundId);

@@ -19,6 +19,9 @@ for f in packages/store/drizzle/*.sql; do
 done
 docker compose -f deploy/docker-compose.yml exec -T postgres psql -U toys -d toys < deploy/seed.sql >/dev/null
 
+docker compose -f deploy/docker-compose.yml exec -T postgres psql -U toys -d toys -v ON_ERROR_STOP=1 <deploy/olymp.sql
+docker compose -f deploy/docker-compose.yml exec -T postgres psql -U toys -d toys -v ON_ERROR_STOP=1 <packages/store/drizzle/0016_card_series.sql
+docker compose -f deploy/docker-compose.yml exec -T postgres psql -U toys -d toys -v ON_ERROR_STOP=1 <packages/store/drizzle/0017_tribune.sql
 echo "5/5 Healthcheck…"
 for i in $(seq 1 30); do
   if curl -sf http://localhost:3000/health/ready >/dev/null; then break; fi

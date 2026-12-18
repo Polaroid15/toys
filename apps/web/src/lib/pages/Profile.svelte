@@ -70,7 +70,7 @@
 {#if error}
   <p class="text-sm text-red-400">{error}</p>
 {:else if !me}
-  <div class="h-40 animate-pulse rounded-2xl bg-surface" />
+  <div class="h-40 animate-pulse rounded-2xl bg-surface"></div>
 {:else}
   <div class="flex flex-col gap-3">
     <div class="flex items-center gap-3 rounded-2xl border border-surface-raised bg-surface p-4">

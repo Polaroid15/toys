@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import type { Client } from "@temporalio/client";
 import { WorkflowExecutionAlreadyStartedError } from "@temporalio/client";
 import { DEFAULT_ROUND_CONFIG, RoundConfigObject, RoundConfigSchema } from "@toys/shared";
@@ -11,14 +14,11 @@ import {
   forceFinishRound,
   games,
   inTransaction,
-  toys,
   metricDaily,
   rounds,
   seasonalEvents,
+  toys,
 } from "@toys/store";
-import { existsSync } from "node:fs";
-import { mkdir, rm, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import { desc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -169,11 +169,7 @@ export function registerAdminRoutes(
     if (!gameId) {
       return reply.code(404).send({ code: "not_found", message: "game not found" });
     }
-    const rows = await db
-      .select()
-      .from(toys)
-      .where(eq(toys.gameId, gameId))
-      .orderBy(toys.id);
+    const rows = await db.select().from(toys).where(eq(toys.gameId, gameId)).orderBy(toys.id);
     return { toys: rows };
   });
 
@@ -478,7 +474,6 @@ export function registerSeasonalAdminRoutes(
     return result;
   });
 
-
   const BackgroundBody = z.object({
     /** data URL jpeg/png от админ-кропа */
     dataBase64: z.string().startsWith("data:image/").max(2_800_000),
@@ -522,7 +517,10 @@ export function registerSeasonalAdminRoutes(
     const theme = (rows[0]?.theme as { assets?: Record<string, string> } | null) ?? {};
     const nextAssets = { ...(theme.assets ?? {}) };
     delete nextAssets.background;
-    await db.update(games).set({ theme: { ...theme, assets: nextAssets } }).where(eq(games.id, gameId));
+    await db
+      .update(games)
+      .set({ theme: { ...theme, assets: nextAssets } })
+      .where(eq(games.id, gameId));
     await audit(db, req, "background.remove", { slug });
     return { ok: true };
   });
@@ -567,7 +565,6 @@ async function startSeasonalWorkflow(
       throw err;
     }
   }
-
 }
 
 function resolveBackgroundDir(): string {

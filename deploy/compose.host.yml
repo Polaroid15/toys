@@ -1,0 +1,20 @@
+# Дополнение для отдельного хоста с установленным Docker Compose.
+services:
+  api:
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Set persistent signing key}
+      ALLOW_DEV_AUTH: "false"
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?Set test bot token}
+  edge:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on: [api]
+    profiles: [dev]
+    environment:
+      TOYS_DOMAIN: ${TOYS_DOMAIN:?Set DNS name}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile.host:/etc/caddy/Caddyfile:ro
+      - caddydata:/data

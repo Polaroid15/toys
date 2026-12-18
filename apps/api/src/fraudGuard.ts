@@ -1,7 +1,7 @@
-import { and, eq, gte, sql } from "drizzle-orm";
-import type { FastifyRequest } from "fastify";
 import type { Db } from "@toys/store";
 import { inTransaction, ledgerEntries } from "@toys/store";
+import { and, eq, gte, sql } from "drizzle-orm";
+import type { FastifyRequest } from "fastify";
 
 /**
  * Сериализация «проверь-и-начисли» (конкурентность двух устройств):

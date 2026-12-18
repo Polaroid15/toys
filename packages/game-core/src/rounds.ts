@@ -12,6 +12,8 @@ export type ChoiceInput = {
 };
 
 export type AwardResult = {
+  /** Частичный возврат уже включён в award. */
+  returnAmount?: number;
   choiceId: number;
   customerId: string;
   /** приз игроку (0 — если не угадал); всегда целое */
@@ -161,9 +163,7 @@ export function pickWinners(toys: RoundToyLike[], count: number): number[] {
   if (toys.length === 0 || count <= 0) {
     return [];
   }
-  const sorted = [...toys].sort(
-    (a, b) => b.points - a.points || a.orderNumber - b.orderNumber,
-  );
+  const sorted = [...toys].sort((a, b) => b.points - a.points || a.orderNumber - b.orderNumber);
   return sorted.slice(0, Math.min(count, sorted.length)).map((t) => t.toyId);
 }
 
@@ -189,10 +189,7 @@ export type PointsDelta = {
 };
 
 /** Накопление очков за итерацию: чистая функция для редьюса состояния. */
-export function applyPointsDelta(
-  toys: RoundToyLike[],
-  deltas: PointsDelta[],
-): RoundToyLike[] {
+export function applyPointsDelta(toys: RoundToyLike[], deltas: PointsDelta[]): RoundToyLike[] {
   const byId = new Map(deltas.map((d) => [d.toyId, d.delta]));
   return toys.map((m) => {
     const delta = byId.get(m.toyId);

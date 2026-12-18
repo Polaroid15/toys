@@ -205,7 +205,11 @@ export async function issueToken(claims: CustomerClaims): Promise<string> {
 
 export async function verifyToken(token: string): Promise<CustomerClaims | null> {
   try {
-    const { payload } = await jwtVerify(token, jwtKey, { issuer: JWT_ISSUER });
+    const { payload } = await jwtVerify(token, jwtKey, {
+      issuer: JWT_ISSUER,
+      algorithms: ["HS256"],
+      requiredClaims: ["exp", "iat", "sub"],
+    });
     if (!payload.sub || typeof payload.tg !== "string") {
       return null;
     }

@@ -1,10 +1,10 @@
+import { customers, type Db } from "@toys/store";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { customers, type Db } from "@toys/store";
 import { requireAuth } from "../auth.js";
 
-export const TERMS_VERSION = "1.0";
+export const TERMS_VERSION = "1.1";
 
 /** Акцепт пользовательского соглашения (docs/legal/terms-ru.md). */
 export function registerLegalRoutes(app: FastifyInstance, db: Db): void {
@@ -28,7 +28,9 @@ export function registerLegalRoutes(app: FastifyInstance, db: Db): void {
       const customerId = req.customer?.customerId as string;
       const parsed = z.object({ version: z.string().max(20) }).safeParse(req.body);
       if (!parsed.success || parsed.data.version !== TERMS_VERSION) {
-        return reply.code(400).send({ code: "invalid_version", message: `ожидается версия ${TERMS_VERSION}` });
+        return reply
+          .code(400)
+          .send({ code: "invalid_version", message: `ожидается версия ${TERMS_VERSION}` });
       }
       await db
         .update(customers)

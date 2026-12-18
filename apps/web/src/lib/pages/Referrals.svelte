@@ -31,7 +31,7 @@
 {#if error}
   <p class="text-sm text-red-400">{error}</p>
 {:else if !info}
-  <div class="h-40 animate-pulse rounded-2xl bg-surface" />
+  <div class="h-40 animate-pulse rounded-2xl bg-surface"></div>
 {:else}
   <div class="mb-4 flex flex-col items-center gap-2 rounded-2xl border border-brand/40 bg-brand/10 p-5 text-center">
     <UserPlus size={32} strokeWidth={1.25} class="text-brand" />

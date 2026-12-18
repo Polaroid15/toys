@@ -1,9 +1,10 @@
 // Нагрузочный тест (docs/04, Этап 5): выборы в раундах + чтение доски.
 // Запуск: k6 run deploy/k6/rounds.js   (TARGET: https://… или http://localhost:3000)
 // Цели (docs/04): 5k CCU, p95 < 300ms — на проде; локально проверяем стабильность.
-import http from "k6/http";
+
 import { uuidv4 } from "https://jslib.k6.io/k6-utils/1.2.0/index.js";
 import { check, sleep } from "k6";
+import http from "k6/http";
 
 const BASE = __ENV.TARGET || "http://localhost:3000";
 
@@ -20,9 +21,13 @@ export function setup() {
   // два dev-игрока
   const tokens = [];
   for (const name of ["k6_player_1", "k6_player_2"]) {
-    const res = http.post(`${BASE}/auth/dev`, JSON.stringify({ telegramUserId: name.length * 1e6, username: name }), {
-      headers: { "content-type": "application/json" },
-    });
+    const res = http.post(
+      `${BASE}/auth/dev`,
+      JSON.stringify({ telegramUserId: name.length * 1e6, username: name }),
+      {
+        headers: { "content-type": "application/json" },
+      },
+    );
     tokens.push(res.json().token);
   }
   return { tokens };
@@ -48,7 +53,9 @@ export default function (data) {
       }),
       { headers },
     );
-    check(res, { "choice accepted": (r) => r.status === 201 || r.status === 200 || r.status === 409 });
+    check(res, {
+      "choice accepted": (r) => r.status === 201 || r.status === 200 || r.status === 409,
+    });
   }
   sleep(3);
 }

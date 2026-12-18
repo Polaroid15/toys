@@ -1,8 +1,14 @@
-import { LobbyMode, RoundConfigSchema, type GameDto, type RoundDto } from "@toys/shared";
-import { DEFAULT_ROUND_CONFIG } from "@toys/shared";
+import { mergeTheme } from "@toys/game-core";
+import {
+  DEFAULT_ROUND_CONFIG,
+  DEFAULT_THEME,
+  GameDto,
+  RoundConfigSchema,
+  type RoundDto,
+} from "@toys/shared";
 import type { Db } from "@toys/store";
-import { buildRoundDto, games, toys, roundToys, rounds } from "@toys/store";
-import { and, asc, desc, eq, ne } from "drizzle-orm";
+import { buildRoundDto, games, rounds, roundToys, toys } from "@toys/store";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth.js";
@@ -12,6 +18,7 @@ import { makeChoice } from "../choices.js";
 /** Бейдж лобби по конфигу варианта: ротация → easy, подиум → norm, классика → rich. */
 function lobbyModeOf(config: unknown): GameDto["mode"] {
   const cfg = RoundConfigSchema.parse({ ...DEFAULT_ROUND_CONFIG, ...(config ?? {}) });
+  if (cfg.winnerMode === "olymp") return "olymp";
   if (cfg.winnerMode === "podium3") {
     return "norm";
   }
@@ -19,31 +26,45 @@ function lobbyModeOf(config: unknown): GameDto["mode"] {
 }
 
 export function registerGameRoutes(app: FastifyInstance, db: Db): void {
-  app.get("/games", async (): Promise<{ games: GameDto[] }> => {
-    const rows = await db.select().from(games).where(eq(games.isActive, true));
-    const previewByGame = new Map<string, string[]>();
-    for (const g of rows) {
-      const m = await db
-        .select({ imageUrl: toys.imageUrl })
-        .from(toys)
-        .where(and(eq(toys.gameId, g.id), eq(toys.isAvailable, true)))
-        .orderBy(asc(toys.id))
-        .limit(5);
-      previewByGame.set(g.id, m.map((x) => x.imageUrl));
-    }
+  let pending: Promise<{ games: GameDto[] }> | undefined;
+  async function catalog() {
+    const rows = await db
+      .select({
+        id: games.id,
+        slug: games.slug,
+        title: games.title,
+        isActive: games.isActive,
+        theme: games.theme,
+        config: games.config,
+        previewImage: games.previewImage,
+        previews: sql<
+          string[]
+        >`ARRAY(SELECT image_url FROM toy WHERE game_id="game"."id" AND is_available ORDER BY id LIMIT 5)`,
+      })
+      .from(games)
+      .where(eq(games.isActive, true))
+      .orderBy(games.slug);
     return {
-      games: rows.map((g) => ({
-        id: g.id,
-        slug: g.slug,
-        title: g.title,
-        isActive: g.isActive,
-        theme: (g.theme as GameDto["theme"]) ?? null,
-        previewImage: g.previewImage ?? `/content/variants/${g.slug}/preview.svg`,
-        previewToys: previewByGame.get(g.id) ?? [],
-        ccu: getCcu(g.slug),
-        mode: lobbyModeOf(g.config),
-      })),
+      games: rows.map((g) =>
+        GameDto.parse({
+          id: g.id,
+          slug: g.slug,
+          title: g.title,
+          isActive: g.isActive,
+          theme: g.theme ? mergeTheme(DEFAULT_THEME, g.theme) : null,
+          previewImage: g.previewImage ?? `/content/variants/${g.slug}/preview.svg`,
+          previewToys: g.previews,
+          ccu: getCcu(g.slug),
+          mode: lobbyModeOf(g.config),
+        }),
+      ),
     };
+  }
+  app.get("/games", async () => {
+    pending ??= catalog().finally(() => {
+      pending = undefined;
+    });
+    return pending;
   });
 
   app.get(

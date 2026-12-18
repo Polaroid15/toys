@@ -1,0 +1,11 @@
+{$TOYS_DOMAIN} {
+  encode zstd gzip
+  header {
+    X-Content-Type-Options nosniff
+    Referrer-Policy no-referrer
+    -Server
+  }
+  @private path /admin /admin/* /auth/dev /bot/* /topup
+  respond @private 404
+  reverse_proxy api:3000
+}

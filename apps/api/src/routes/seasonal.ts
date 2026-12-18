@@ -16,7 +16,7 @@ import { publishBalanceEvent } from "../choices.js";
 import { getActiveEvent } from "../theme.js";
 
 const GIFT_FLAG = "gift";
-const DEFAULT_GIFT_AMOUNT = 100;
+const DEFAULT_GIFT_AMOUNT = 2;
 
 export type FeaturesActiveResponse = {
   gift: { active: boolean; eventCode: string | null; claimedToday: boolean; amount: number };

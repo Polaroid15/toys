@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 920 760"><title>Зимняя долина</title>
+<defs>
+ <g id="fir">
+  <path d="M0 -190 -38 -120 -24 -123 -58 -63 -41 -67 -80 0H80L41 -67 58 -63 24 -123 38 -120Z" fill="#143a50"/>
+  <path d="M0 -190 -36 -123 -12 -135 4 -124 15 -137 36 -123ZM-33 -106 -56 -64 -34 -77 -13 -71 3 -84 19 -74 32 -80 56 -64 33 -105 14 -95 4 -103 -14 -90Z" fill="#d2f3ed"/>
+  <path d="M-65 -12 -40 -30 -18 -21 3 -32 23 -18 44 -26 65 -12" stroke="#77ccc5" stroke-width="8" fill="none"/>
+ </g>
+ <g id="car" stroke="#142f46" stroke-linejoin="round" stroke-width="4">
+  <path d="M0 0V22M-10 2 10 -2" stroke-linecap="round"/>
+  <rect x="-32" y="21" width="64" height="51" rx="15" fill="#ff775e"/>
+  <path fill="#fffdf3" d="M-32 31Q-36 17 -16 17H16Q36 17 32 31Z"/>
+  <path fill="#9adfe1" d="M-31 34H-6V54H-31ZM6 34H31V54H6Z"/>
+  <path stroke="#ffdc74" d="M-13 63H13"/>
+ </g>
+</defs>
+<path d="M0 353 114 254 176 311 275 167 438 322 542 248 611 318 766 172 920 353V760H0Z" fill="#477997"/>
+<path d="M203 273 275 167 356 245 295 224 275 243 251 227ZM659 273 766 172 840 260 777 230 759 255 747 234ZM60 302 114 254 151 288 113 280 101 293 89 281Z" fill="#a5deda"/>
+<path fill="#2f637e" d="M0 421Q130 307 234 412T460 411T690 432T920 421V760H0Z"/>
+<path d="M0 248 Q230 92 460 180T920 248" fill="none" stroke="#142f46" stroke-width="4"/>
+<use xlink:href="#car" transform="translate(111 188)"/><use xlink:href="#car" transform="translate(775 250)"/>
+<path fill="#89c4d2" d="M0 524Q145 448 305 537T602 521T920 524V760H0Z"/>
+<use xlink:href="#fir" transform="translate(48 555) scale(.8)"/>
+<use xlink:href="#fir" transform="translate(147 529)"/>
+<use xlink:href="#fir" transform="translate(211 554) scale(.6)"/>
+<use xlink:href="#fir" transform="translate(641 561) scale(.78)"/>
+<use xlink:href="#fir" transform="translate(782 591) scale(1.3)"/>
+<use xlink:href="#fir" transform="translate(856 587) scale(.83)"/>
+<path fill="#d0f0ee" d="M0 535Q140 492 460 593T920 535V760H0Z"/>
+<path fill="#8dcbdd" d="M0 602Q120 537 460 634T920 602V760H0Z"/>
+<use xlink:href="#fir" transform="translate(246 762) scale(1.8)"/>
+<use xlink:href="#fir" transform="translate(83 736) scale(.84)"/>
+<use xlink:href="#fir" transform="translate(612 795) scale(1.55)"/>
+<use xlink:href="#fir" transform="translate(813 728) scale(.93)"/>
+<path fill="#fffdf3" d="M0 679 Q145 732 250 702T560 712T920 679V760H0Z"/>
+</svg>

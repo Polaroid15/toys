@@ -1,4 +1,4 @@
-import { proxyActivities, sleep } from "@temporalio/workflow";
+import { patched, proxyActivities, sleep } from "@temporalio/workflow";
 import type * as activities from "../activities.js";
 
 const act = proxyActivities<typeof activities>({
@@ -7,7 +7,7 @@ const act = proxyActivities<typeof activities>({
 });
 
 /**
- * Раунд: окно ставок → серия итераций-«гонки» → финализация с выплатами.
+ * Выбор, гонка и распределение кэпсов.
  * Только детерминированный код: таймеры и вызовы activities (docs/02).
  */
 export async function roundWorkflow(
@@ -15,16 +15,19 @@ export async function roundWorkflow(
 ): Promise<{ winnerToyId: number | null; pauseMs: number }> {
   const snapshot = await act.roundInit(gameId);
 
-  // Окно выбора разбито на волны ботов (docs/04, 3.3) — раунды выглядят живыми
-  const BOT_WAVES = 4;
-  for (let wave = 1; wave <= BOT_WAVES; wave++) {
-    await sleep(snapshot.choiceWindowMs / BOT_WAVES);
-    await act.botWave(snapshot.roundId, wave, BOT_WAVES);
+  const arcade = snapshot.config.economyVersion === 2 && patched("arcade-timing-v1");
+  if (arcade) {
+    await sleep(snapshot.choiceWindowMs);
+  } else {
+    const BOT_WAVES = 4;
+    for (let wave = 1; wave <= BOT_WAVES; wave++) {
+      await sleep(snapshot.choiceWindowMs / BOT_WAVES);
+      await act.botWave(snapshot.roundId, wave, BOT_WAVES);
+    }
   }
-
   for (let i = 0; i < snapshot.config.iterationsCount; i++) {
-    // Драматургия: финал гонки замедляется — последние два такта вдвое дольше
-    const slowdown = i >= snapshot.config.iterationsCount - 2 ? 2 : 1;
+    // Старые гонки сохраняют два замедленных такта.
+    const slowdown = !arcade && i >= snapshot.config.iterationsCount - 2 ? 2 : 1;
     await sleep(snapshot.config.iterationMs * slowdown);
     await act.roundIteration(snapshot.roundId, i);
   }

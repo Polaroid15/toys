@@ -1,10 +1,6 @@
-import type {
-  GameDto,
-  LeaderboardResponse,
-  MeResponse,
-  RoundDto,
-  ThemeResponse,
-} from "@toys/shared";
+import type { LeaderboardResponse, MeResponse, ThemeResponse } from "@toys/shared";
+import { Album, GameDto, LocalGuestSession, MySupport, RoundDto, Saved } from "@toys/shared";
+import { costume, dressRound, winter, winterTitle } from "./winter.js";
 
 const BASE = import.meta.env.DEV ? "/api" : "";
 
@@ -55,7 +51,7 @@ function telegramInitData(): string | null {
   if (fromQuery) {
     return fromQuery;
   }
-  return window.Telegram?.WebApp.initData || null;
+  return window.Telegram?.WebApp?.initData || null;
 }
 
 let authPromise: Promise<void> | null = null;
@@ -85,6 +81,13 @@ export function ensureAuth(): Promise<void> {
           body: JSON.stringify({ initData }),
         });
         setToken(res.token);
+        return;
+      }
+      if (["localhost:3000", "127.0.0.1:3000"].includes(window.location.host)) {
+        const session = LocalGuestSession.parse(
+          await call<unknown>("/auth/local", { method: "POST", body: "{}" }),
+        );
+        setToken(session.token);
         return;
       }
       if (import.meta.env.DEV) {
@@ -120,12 +123,23 @@ export async function fetchMe(): Promise<MeResponse> {
 
 export async function fetchGames(): Promise<GameDto[]> {
   const res = await call<{ games: GameDto[] }>("/games");
-  return res.games;
+  return GameDto.array()
+    .parse(res.games)
+    .map((game) =>
+      winter && game.slug === "olymp"
+        ? {
+            ...game,
+            title: winterTitle,
+            previewToys: game.previewToys.map((url) => costume(url)?.imageUrl ?? url),
+          }
+        : game,
+    );
 }
 
 export async function fetchActiveRound(slug: string): Promise<RoundDto | null> {
   const res = await call<{ round: RoundDto | null }>(`/games/${slug}/rounds/active`);
-  return res.round;
+  const round = RoundDto.nullable().parse(res.round);
+  return round && dressRound(round);
 }
 
 export type LegalStatus = { version: string; needAccept: boolean };
@@ -235,7 +249,9 @@ export type LastWinner = { title: string; imageUrl: string };
 
 export async function fetchLastWinner(slug: string): Promise<LastWinner | null> {
   const res = await call<{ winner: LastWinner | null }>(`/games/${slug}/last-winner`);
-  return res.winner;
+  return winter && slug === "olymp" && res.winner
+    ? { ...res.winner, ...costume(res.winner.imageUrl) }
+    : res.winner;
 }
 
 export async function makeChoice(
@@ -298,10 +314,6 @@ export async function fetchReferrals(): Promise<ReferralsInfo> {
   return call<ReferralsInfo>("/referrals");
 }
 
-export async function requestTopup(stars: number): Promise<{ url: string }> {
-  return call("/topup", { method: "POST", body: JSON.stringify({ stars }) });
-}
-
 export async function fetchTheme(): Promise<ThemeResponse> {
   return call<ThemeResponse>("/theme");
 }
@@ -316,4 +328,53 @@ export async function fetchFeaturesActive(): Promise<FeaturesActive> {
 
 export async function claimGift(): Promise<{ amount: number; balance: number }> {
   return call("/gifts/claim", { method: "POST" });
+}
+
+export const fetchAlbum = async () =>
+  Album.parse(await call<unknown>("/me/album")).map((item) => {
+    if (!winter || item.slug !== "olymp") return item;
+    const skin = costume(item.image);
+    return {
+      ...item,
+      track: winterTitle,
+      title: skin?.title ?? item.title,
+      image: skin?.imageUrl ?? item.image,
+    };
+  });
+export const fetchSupport = async (id: number) =>
+  MySupport.parse(await call<unknown>(`/me/support/${id}`));
+export const recordFinish = async (roundId: number) =>
+  Saved.parse(
+    await call<unknown>("/me/album", { method: "POST", body: JSON.stringify({ roundId }) }),
+  );
+export const favoriteToy = async (toyId: number) =>
+  Saved.parse(
+    await call<unknown>("/me/favorite", { method: "POST", body: JSON.stringify({ toyId }) }),
+  );
+
+import { AnalyticsChoice, AnalyticsHit, AnalyticsStatus, type ScreenEvent } from "@toys/shared";
+
+let analyticsAllowed = false;
+export async function readConsent() {
+  analyticsAllowed = false;
+  const status = AnalyticsStatus.parse(await call<unknown>("/me/analytics"));
+  analyticsAllowed = status.enabled === true;
+  return status.enabled;
+}
+export async function chooseAnalytics(enabled: boolean) {
+  analyticsAllowed = false;
+  const status = AnalyticsChoice.parse(
+    await call<unknown>("/me/analytics", { method: "POST", body: JSON.stringify({ enabled }) }),
+  );
+  analyticsAllowed = status.enabled;
+  return status.enabled;
+}
+export function countScreen(event: ScreenEvent) {
+  if (!analyticsAllowed) return;
+  void call<unknown>("/analytics/event", {
+    method: "POST",
+    body: JSON.stringify(AnalyticsHit.parse({ event })),
+  })
+    .then((value) => Saved.parse(value))
+    .catch(() => {});
 }

@@ -1,10 +1,12 @@
-import type { GameEvent } from "@toys/shared";
+import { type GameEvent, GameEventSchema } from "@toys/shared";
 import { io, type Socket } from "socket.io-client";
 import { getToken } from "./api.js";
+import { dressRound } from "./winter.js";
 
 const BASE = import.meta.env.DEV ? "/" : "";
 
 let socket: Socket | null = null;
+const handlers = new Map<(event: GameEvent) => void, (raw: unknown) => void>();
 
 /**
  * Общий сокет приложения (не создаётся заново на каждый экран):
@@ -25,13 +27,23 @@ export function connectGameSocket(onEvent: (event: GameEvent) => void): Socket {
   } else if (!socket.connected) {
     socket.connect();
   }
-  socket.on("game:event", onEvent);
+  const handler = (raw: unknown) => {
+    const event = GameEventSchema.safeParse(raw);
+    if (event.success) {
+      const data = event.data;
+      onEvent("round" in data ? { ...data, round: dressRound(data.round) } : data);
+    }
+  };
+  handlers.set(onEvent, handler);
+  socket.on("game:event", handler);
   return socket;
 }
 
 /** Отписать колбек экрана (соединение остаётся — оно общее). */
 export function offGameEvents(onEvent: (event: GameEvent) => void): void {
-  socket?.off("game:event", onEvent);
+  const handler = handlers.get(onEvent);
+  if (handler) socket?.off("game:event", handler);
+  handlers.delete(onEvent);
 }
 
 export function joinGameRoom(socket: Socket, slug: string): void {

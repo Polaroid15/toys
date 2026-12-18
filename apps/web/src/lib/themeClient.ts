@@ -5,9 +5,9 @@ import type { Theme } from "@toys/shared";
  * (10 раундов, toggle в Профиле); ивентовая тема перекрывает обе.
  */
 const LIGHT_PALETTE: Theme["palette"] = {
-  brand: "#2fa8b5",
-  background: "#eef9fa",
-  surface: "#13262a",
+  brand: "#146655",
+  background: "#f6f3e8",
+  surface: "#fffdf6",
   text: "#17323a",
 };
 
@@ -18,10 +18,7 @@ const DARK_PALETTE: Theme["palette"] = {
   text: "#e8f4f5",
 };
 
-const LIGHT_BODY_GRADIENT =
-  "radial-gradient(1200px 500px at 80% -10%, rgba(79, 184, 196, 0.16), transparent 60%)," +
-  "radial-gradient(900px 420px at -10% 20%, rgba(255, 194, 75, 0.12), transparent 60%)," +
-  "linear-gradient(180deg, #f4fcfd 0%, #e9f6f8 100%)";
+const LIGHT_BODY_GRADIENT = "#f6f3e8";
 
 const DARK_BODY_GRADIENT =
   "radial-gradient(1000px 460px at 82% -8%, rgba(79, 184, 196, 0.14), transparent 60%)," +
@@ -71,7 +68,14 @@ function applyPalette(p: Theme["palette"]): void {
   if (p.background) root.style.setProperty("--color-bg", p.background);
   if (p.surface) root.style.setProperty("--color-surface", p.surface);
   if (p.text) root.style.setProperty("--color-text", p.text);
-  root.style.setProperty("--color-surface-raised", mix(p.surface ?? "#13262A", "#ffffff", 0.08));
+  root.style.setProperty(
+    "--color-surface-raised",
+    mix(p.surface ?? "#13262A", p.text ?? "#17323a", 0.09),
+  );
+  root.style.setProperty(
+    "--color-text-dim",
+    mix(p.text ?? "#17323a", p.surface ?? "#fffdf6", 0.23),
+  );
 }
 
 function mix(a: string, b: string, ratio: number): string {

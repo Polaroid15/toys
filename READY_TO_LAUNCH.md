@@ -25,6 +25,7 @@
 deploy/alpha-up.sh          # сборка фронта + стек + миграции + seed + healthcheck
 cloudflared tunnel --url http://localhost:3000   # HTTPS URL (brew install cloudflared)
 ```
+
 1. Скопировать URL туннеля `https://…trycloudflare.com`
 2. BotFather → тестовый бот → `/setmenubutton` → вставить URL
 3. `ADMIN_TELEGRAM_IDS=<твой id> docker compose -f deploy/docker-compose.yml up -d api`

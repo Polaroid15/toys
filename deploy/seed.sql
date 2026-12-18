@@ -54,7 +54,7 @@ VALUES (
 ON CONFLICT (code) DO NOTHING;
 
 INSERT INTO feature_flag (code, is_enabled, payload, required_event_code)
-VALUES ('gift', true, '{"amount":100}'::jsonb, 'new_year_2027')
+VALUES ('gift', true, '{"amount":2}'::jsonb, 'new_year_2027')
 ON CONFLICT (code) DO UPDATE SET payload = EXCLUDED.payload, required_event_code = EXCLUDED.required_event_code;
 
 -- Альфа: платежи Stars выключены (нарисованные звёзды), кран звёзд включён.
@@ -62,31 +62,32 @@ ON CONFLICT (code) DO UPDATE SET payload = EXCLUDED.payload, required_event_code
 INSERT INTO feature_flag (code, is_enabled, payload, required_event_code)
 VALUES
   ('stars_payments', false, '{}'::jsonb, NULL),
-  ('alpha_faucet', true, '{"threshold":200,"topUpTo":500}'::jsonb, NULL),
+  ('alpha_faucet', true, '{"threshold":10,"topUpTo":20}'::jsonb, NULL),
   ('quests', true, '{}'::jsonb, NULL)
 ON CONFLICT (code) DO NOTHING;
 
 -- 3.5: призы лидерборда (топ-3 за день)
 INSERT INTO feature_flag (code, is_enabled, payload, required_event_code)
-VALUES ('leaderboard_prizes', true, '{"prizes":[300,200,100]}'::jsonb, NULL)
+VALUES ('leaderboard_prizes', true, '{"prizes":[5,3,2]}'::jsonb, NULL)
 ON CONFLICT (code) DO NOTHING;
 
 -- 3.5/Э5: вариант «Нейронки» (контент: content/variants/neuralogo/*)
 INSERT INTO game (id, slug, title, is_active, config, preview_image)
-VALUES ('neuralogo', 'neuralogo', 'Нейронки', true, '{"toysPerRound":5,"winnerMode":"single","goldenChanceBps":1500}', '/content/variants/neuralogo/preview.svg')
+VALUES ('neuralogo', 'neuralogo', 'Нейронки', true, '{"toysPerRound":6,"winnerMode":"single","goldenChanceBps":1500}', '/content/variants/neuralogo/chatgpt.svg')
 ON CONFLICT (slug) DO NOTHING;
 
 INSERT INTO toy (game_id, title, image_url)
 SELECT 'neuralogo', t.title, t.image_url
 FROM (VALUES
-  ('Узел', '/content/variants/neuralogo/1.svg'),
-  ('Слой', '/content/variants/neuralogo/2.svg'),
-  ('Сеть', '/content/variants/neuralogo/3.svg'),
-  ('Чип', '/content/variants/neuralogo/4.svg'),
-  ('Синапс', '/content/variants/neuralogo/5.svg'),
-  ('Поток', '/content/variants/neuralogo/6.svg'),
-  ('Измерение', '/content/variants/neuralogo/7.svg'),
-  ('Ядро', '/content/variants/neuralogo/8.svg')
+  ('ChatGPT', '/content/variants/neuralogo/chatgpt.svg'),
+  ('Claude', '/content/variants/neuralogo/claude.svg'),
+  ('Kimi', '/content/variants/neuralogo/kimi.svg'),
+  ('Qwen', '/content/variants/neuralogo/qwen.svg'),
+  ('GigaChat', '/content/variants/neuralogo/gigachat.png'),
+  ('Gemini', '/content/variants/neuralogo/gemini.svg'),
+  ('Mistral', '/content/variants/neuralogo/mistral.svg'),
+  ('Perplexity', '/content/variants/neuralogo/perplexity.svg'),
+  ('DeepSeek', '/content/variants/neuralogo/deepseek.svg')
 ) AS t(title, image_url)
 WHERE NOT EXISTS (SELECT 1 FROM toy m WHERE m.game_id = 'neuralogo' AND m.image_url = t.image_url);
 

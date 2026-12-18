@@ -1,12 +1,18 @@
+import { FinishInput, RoundConfigSchema } from "@toys/shared";
 import type { Db } from "@toys/store";
-import { choices, credit, customerSecondChance, featureFlags, inTransaction } from "@toys/store";
-import { and, eq, isNotNull, lt } from "drizzle-orm";
+import {
+  choices,
+  credit,
+  customerSecondChance,
+  featureFlags,
+  inTransaction,
+  rounds,
+} from "@toys/store";
+import { and, asc, eq, lt } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth.js";
 import { publishBalanceEvent } from "../choices.js";
-
-const ClaimBody = z.object({ roundId: z.number().int().positive() });
 
 export function registerSecondChanceRoutes(app: FastifyInstance, db: Db): void {
   /**
@@ -16,7 +22,7 @@ export function registerSecondChanceRoutes(app: FastifyInstance, db: Db): void {
    */
   app.post("/second-chance/claim", { preHandler: requireAuth }, async (req, reply) => {
     const customerId = req.customer?.customerId as string;
-    const body = ClaimBody.safeParse(req.body);
+    const body = FinishInput.safeParse(req.body);
     if (!body.success) {
       return reply.code(400).send({ code: "invalid_request", message: "roundId required" });
     }
@@ -41,16 +47,23 @@ export function registerSecondChanceRoutes(app: FastifyInstance, db: Db): void {
       .parse((flag.payload as { percent?: number } | undefined)?.percent ?? 50);
 
     const lostChoices = await db
-      .select({ id: choices.id, amount: choices.amount, insured: choices.insured })
+      .select({
+        id: choices.id,
+        amount: choices.amount,
+        config: rounds.config,
+        insured: choices.insured,
+      })
       .from(choices)
+      .innerJoin(rounds, eq(rounds.id, choices.roundId))
       .where(
         and(
           eq(choices.roundId, body.data.roundId),
           eq(choices.customerId, customerId),
-          isNotNull(choices.isWin),
+          eq(choices.isWin, false),
           lt(choices.awardAmount, choices.amount),
         ),
       )
+      .orderBy(asc(choices.id))
       .limit(1);
     const lost = lostChoices[0];
     if (!lost) {
@@ -66,6 +79,10 @@ export function registerSecondChanceRoutes(app: FastifyInstance, db: Db): void {
         message: "у тебя была страховка — компенсация уже получена",
       });
     }
+    if (RoundConfigSchema.parse(lost.config).economyVersion === 2)
+      return reply
+        .code(409)
+        .send({ code: "automatic_return", message: "Возврат уже учтён на финише" });
     const amount = Math.floor((Number(lost.amount) * percent) / 100);
     if (amount <= 0) {
       return reply.code(409).send({ code: "nothing_to_return", message: "возвращать нечего" });

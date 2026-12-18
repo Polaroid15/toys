@@ -1,8 +1,9 @@
-/** Минимальный hash-роутер: /game | /game/<slug> | /leaderboard | /shop | /profile */
+/** Минимальный hash-роутер: /game | /game/<slug> | /album/<slug> | /leaderboard | /shop | /profile */
 
 export type Route =
   | { page: "game" }
   | { page: "game-detail"; slug: string }
+  | { page: "album"; slug: string }
   | { page: "rewards" }
   | { page: "leaderboard" }
   | { page: "shop" }
@@ -17,11 +18,12 @@ export function parseHash(): Route {
   if (head === "game" && parts[1]) {
     return { page: "game-detail", slug: parts[1] };
   }
+  if (head === "album") return { page: "album", slug: parts[1] ?? "" };
   if (head === "profile" && parts[1] === "referrals") {
     return { page: "referrals" };
   }
   if ((TABS as string[]).includes(head)) {
-    return { page: head as Exclude<Route["page"], "game-detail"> };
+    return { page: head as Exclude<Route["page"], "game-detail" | "album"> };
   }
   return { page: "game" };
 }
@@ -38,7 +40,7 @@ export function onRouteChange(cb: (route: Route) => void): () => void {
 
 /** Активный таб для подсветки в tab bar. */
 export function tabOf(route: Route): "game" | "rewards" | "leaderboard" | "shop" | "profile" {
-  if (route.page === "game-detail") {
+  if (route.page === "game-detail" || route.page === "album") {
     return "game";
   }
   if (route.page === "rewards") {

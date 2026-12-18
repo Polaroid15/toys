@@ -8,7 +8,7 @@ RUN corepack enable
 
 WORKDIR /toys
 
-COPY pnpm-workspace.yaml package.json ./
+COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/worker/package.json apps/worker/package.json
 COPY apps/web/package.json apps/web/package.json
@@ -17,7 +17,7 @@ COPY packages/shared/package.json packages/shared/package.json
 COPY packages/game-core/package.json packages/game-core/package.json
 COPY packages/store/package.json packages/store/package.json
 
-RUN pnpm install --frozen-lockfile=false
+RUN CI=true pnpm install --frozen-lockfile --fetch-retries=1
 
 COPY . .
 

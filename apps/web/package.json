@@ -11,6 +11,9 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@fontsource-variable/onest": "^5.3.2",
+    "@fontsource-variable/unbounded": "^5.3.1",
+    "@phosphor-icons/core": "^2.1.1",
     "@telegram-apps/sdk": "^3.0.0",
     "@toys/shared": "workspace:*",
     "lucide-svelte": "^0.525.0",

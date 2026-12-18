@@ -118,11 +118,7 @@ describe("computeAwardsPodium", () => {
   ];
 
   it("пул 570 делится на 3 части по 190, внутри части — по долям; консервация", () => {
-    const { awards, fund, platformShare } = computeAwardsPodium(
-      podiumChoices,
-      [10, 20, 30],
-      9500,
-    );
+    const { awards, fund, platformShare } = computeAwardsPodium(podiumChoices, [10, 20, 30], 9500);
     expect(fund).toBe(600);
     // призовой пул 570 → части по 190
     const a1 = awards.find((a) => a.choiceId === 1);

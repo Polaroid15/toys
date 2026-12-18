@@ -1,7 +1,7 @@
 import { RoundConfigSchema, RoundDto, RoundState } from "@toys/shared";
-import { eq } from "drizzle-orm";
+import { and, countDistinct, eq } from "drizzle-orm";
 import type { Db } from "./client.js";
-import { toys, roundToys } from "./schema.js";
+import { choices, customers, roundToys, toys } from "./schema.js";
 
 export type RoundRowLike = {
   id: number;
@@ -35,7 +35,13 @@ export async function buildRoundDto(
     .where(eq(roundToys.roundId, round.id))
     .orderBy(roundToys.orderNumber);
 
+  const [bots] = await db
+    .select({ count: countDistinct(choices.customerId) })
+    .from(choices)
+    .innerJoin(customers, eq(customers.id, choices.customerId))
+    .where(and(eq(choices.roundId, round.id), eq(customers.isBot, true)));
   return RoundDto.parse({
+    botCount: bots?.count ?? 0,
     roundId: round.id,
     gameId,
     gameSlug,

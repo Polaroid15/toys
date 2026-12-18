@@ -46,7 +46,7 @@
 {#if error}
   <p class="text-sm text-red-400">{error}</p>
 {:else if !board}
-  <div class="h-64 animate-pulse rounded-2xl bg-surface" />
+  <div class="h-64 animate-pulse rounded-2xl bg-surface"></div>
 {:else if board.entries.length === 0}
   <div class="flex flex-col items-center gap-3 rounded-2xl border border-surface-raised bg-surface p-8 text-center">
     <Trophy size={40} strokeWidth={1.25} class="text-brand" />
@@ -66,7 +66,7 @@
         <div
           class="h-full rounded-full bg-brand"
           style="width: {Math.min(100, (board.me.totalPoints / board.minPoints) * 100)}%"
-        />
+        ></div>
       </div>
     </div>
   {:else}

@@ -97,7 +97,12 @@ export function registerBotRoutes(
   // Webhook платежей (prod): сверяем secret_token из env
   app.post("/bot/webhook", async (req, reply) => {
     const secret = req.headers["x-telegram-bot-api-secret-token"];
-    if (!botAvailable() || secret !== process.env.TELEGRAM_WEBHOOK_SECRET) {
+    if (
+      !botAvailable() ||
+      !process.env.TELEGRAM_WEBHOOK_SECRET ||
+      process.env.TELEGRAM_WEBHOOK_SECRET === "local-dev" ||
+      secret !== process.env.TELEGRAM_WEBHOOK_SECRET
+    ) {
       return reply.code(401).send({ ok: false });
     }
     const update = PaymentUpdateSchema.safeParse(req.body);
@@ -144,7 +149,11 @@ export function registerBotRoutes(
       .from(featureFlags)
       .where(eq(featureFlags.code, "stars_payments"))
       .limit(1);
-    if (!paymentsFlag[0]?.isEnabled) {
+    if (
+      !paymentsFlag[0]?.isEnabled ||
+      !process.env.TELEGRAM_WEBHOOK_SECRET ||
+      process.env.TELEGRAM_WEBHOOK_SECRET === "local-dev"
+    ) {
       return reply.code(503).send({
         code: "payments_disabled",
         message: "Альфа-версия: звёзды начисляются бесплатно в магазине",

@@ -30,6 +30,7 @@
 - [docs/02-architecture.md](docs/02-architecture.md) — архитектура, Temporal-воркфлоу, схема данных, сезонный движок
 - [docs/03-agent-ops.md](docs/03-agent-ops.md) — двухагентный ревью, дежурство, ранбуки, CI/CD, права
 - [docs/04-roadmap.md](docs/04-roadmap.md) — этапы разработки
+- [Стиль фронтенда и визуальные образцы](docs/10-frontend-design.md) — руководство для автора и ревьюера `apps/web`
 - [docs/05-frontend.md](docs/05-frontend.md) — навигация, экраны, очки, Telegram-интеграция
 
 ## Разработка (агенты + модель)

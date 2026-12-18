@@ -90,7 +90,7 @@
     questBusy = true;
     try {
       const res = await claimQuest();
-      questNote = `+${res.amount} кэпсов!`;
+      questNote = `Награда +${res.amount}`;
       quest = quest ? { ...quest, claimed: true } : quest;
       hapticLight();
     } catch (err) {
@@ -105,8 +105,9 @@
     reviveBusy = true;
     try {
       const res = await reviveStreak();
+      daily=await fetchDailyRewards().catch(()=>daily);
       reviveDone = true;
-      reviveNote = `Стрик восстановлен: ${res.streak} 🔥`;
+      reviveNote = `Серия восстановлена · ${res.streak} 🔥`;
       hapticLight();
     } catch (err) {
       reviveNote = err instanceof Error ? err.message : "не вышло";
@@ -132,16 +133,16 @@
       <div class="juicy-cta mb-1 flex items-center gap-3 rounded-2xl p-4">
         <div class="text-4xl">🔥</div>
         <div class="flex-1">
-          <div class="text-base font-extrabold text-white drop-shadow">Верни стрик — {revive.streak}🔥</div>
+          <div class="text-base font-extrabold text-white drop-shadow">Верни серию — {revive.streak}🔥</div>
           <div class="text-xs text-white/90">
-            {#if reviveNote}{reviveNote}{:else}Пропустил вчера — восстанови за {revive.cost} кэпсов{/if}
+            {#if reviveNote}{reviveNote}{:else}Пропустил вчера — восстанови за {revive.cost} кэпса{/if}
           </div>
         </div>
         <button
           type="button"
           class="rounded-full bg-white px-4 py-2.5 text-sm font-extrabold text-accent-strong shadow-lg
             {reviveBusy || revive.affordable === false ? 'opacity-70' : ''}"
-          disabled={reviveBusy}
+          disabled={reviveBusy || revive.affordable === false}
           onclick={reviveNow}
         >
           {reviveBusy ? "…" : revive.affordable === false ? "Мало кэпсов" : "Вернуть!"}
@@ -156,11 +157,11 @@
           <div class="text-sm font-bold">Сюрприз дня</div>
           <div class="text-xs text-text-dim">
             {#if surpriseWon !== null}
-              <span class="pop-reward inline-block font-bold text-accent">+{surpriseWon} кэпсов!</span>
+              <span class="pop-reward inline-block font-bold text-accent">+{surpriseWon}!</span>
             {:else if surprise.claimedToday}
               Уже получен — приходи завтра
             {:else}
-              Случайный бонус 25–150 кэпсов, раз в сутки
+              Случайный бонус 1–3 кэпса, раз в сутки
             {/if}
           </div>
         </div>
@@ -187,7 +188,7 @@
             {:else if questNote}
               {questNote}
             {:else}
-              Сделай {quest.goal} прогноза → +{quest.reward} кэпсов ({quest.made}/{quest.goal})
+              Поддержи игрушку в {quest.goal} разных гонках → +{quest.reward} ({quest.made}/{quest.goal})
             {/if}
           </div>
         </div>
@@ -208,7 +209,7 @@
         <div>
           <div class="text-sm font-semibold text-brand">Награда за вход · день {(daily.streak ?? 0) + 1}</div>
           <div class="text-xs text-text-dim">
-            {daily.claimedToday ? `Завтра: +${daily.nextAmount} кэпсов` : `Сегодня: +${daily.nextAmount} кэпсов`}
+            {daily.claimedToday ? `Завтра: +${daily.nextAmount}` : `Сегодня: +${daily.nextAmount}`}
           </div>
         </div>
         <button

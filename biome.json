@@ -4,6 +4,7 @@
     "includes": [
       "**",
       "!**/dist",
+      "!deploy/data",
       "!**/node_modules",
       "!**/drizzle",
       "!**/*.svelte",

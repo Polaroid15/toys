@@ -12,15 +12,15 @@ import {
   InsufficientFundsError,
   inTransaction,
   ledgerEntries,
-  toys,
-  roundToys,
   rounds,
+  roundToys,
+  toys,
   userBalances,
 } from "@toys/store";
 import { and, eq, gte, sql } from "drizzle-orm";
 import Redis from "ioredis";
-import { withClaimLock } from "./fraudGuard.js";
 import { env } from "./env.js";
+import { withClaimLock } from "./fraudGuard.js";
 
 export type MakeChoiceInput = {
   roundId: number;
@@ -111,6 +111,8 @@ export async function makeChoice(
         throw new ChoiceRejected(404, "round_not_found", "round not found");
       }
       const config = RoundConfigSchema.parse(round.config);
+      if (config.economyVersion === 2 && input.insured)
+        throw new ChoiceRejected(409, "protection_disabled", "Защита недоступна в этой гонке");
       if (
         !canAcceptChoice({
           state: round.state as "choosing" | "running" | "finished",
@@ -124,7 +126,7 @@ export async function makeChoice(
         throw new ChoiceRejected(
           400,
           "choice_out_of_range",
-          `поддержка от ${config.minChoice} до ${config.maxChoice} звёзд`,
+          `поддержка от ${config.minChoice} до ${config.maxChoice} кэпсов`,
         );
       }
       const rmRows = await tx
@@ -248,8 +250,10 @@ async function maybeReferralBonus(db: Db, customerId: string, choiceAmount: numb
   if (!flag?.isEnabled) {
     return;
   }
-  const payload = (flag.payload as { bonus?: number; inviteeBonus?: number; minAmount?: number } | undefined) ?? {};
-  const minAmount = payload.minAmount ?? 50;
+  const payload =
+    (flag.payload as { bonus?: number; inviteeBonus?: number; minAmount?: number } | undefined) ??
+    {};
+  const minAmount = payload.minAmount ?? 10;
   if (choiceAmount < minAmount) {
     return;
   }
@@ -263,11 +267,7 @@ async function maybeReferralBonus(db: Db, customerId: string, choiceAmount: numb
       .limit(1)
   )[0];
   // антифрод: мульт-ферма — совпал IP за 7 дней
-  if (
-    inviteeRow.lastIp &&
-    referrerRow?.lastIp &&
-    inviteeRow.lastIp === referrerRow.lastIp
-  ) {
+  if (inviteeRow.lastIp && referrerRow?.lastIp && inviteeRow.lastIp === referrerRow.lastIp) {
     return;
   }
   const weekAgo = new Date(Date.now() - 7 * 86_400_000);
@@ -300,8 +300,8 @@ async function maybeReferralBonus(db: Db, customerId: string, choiceAmount: numb
     return;
   }
 
-  const bonus = payload.bonus ?? 200;
-  const inviteeBonus = payload.inviteeBonus ?? 300;
+  const bonus = payload.bonus ?? 5;
+  const inviteeBonus = payload.inviteeBonus ?? 5;
   // Конкурентность: два одновременных первых выбора — начисление под advisory-локом пары
   await withClaimLock(db, `${referrerId}:${customerId}:referral`, async (tx) => {
     const alreadyRewarded = await tx
@@ -327,10 +327,7 @@ async function maybeReferralBonus(db: Db, customerId: string, choiceAmount: numb
       sourceId: { referrer: referrerId },
     });
   });
-  await publishBalanceEvent(
-    referrerId,
-    Number(await getBalance(db, referrerId)),
-  );
+  await publishBalanceEvent(referrerId, Number(await getBalance(db, referrerId)));
   await publishBalanceEvent(customerId, Number(await getBalance(db, customerId)));
 }
 

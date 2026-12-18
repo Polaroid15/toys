@@ -21,12 +21,16 @@ export const LedgerKind = z.enum([
 export type LedgerKind = z.infer<typeof LedgerKind>;
 
 /** Режим победителей раунда: один или тройка лидеров (приз делится). */
-export const WinnerMode = z.enum(["single", "podium3"]);
+export const WinnerMode = z.enum(["single", "podium3", "olymp"]);
 export type WinnerMode = z.infer<typeof WinnerMode>;
 
 /** Конфигурация варианта игры. Снапшот пишется в round.config при старте. */
 /** Базовая схема конфигурации (нужна отдельно для .partial() в админке). */
+export { drawRace, raceRates } from "./deck.js";
 export const RoundConfigObject = z.object({
+  collection: z.literal(1).optional(),
+  neuralDeck: z.literal(1).optional(),
+  economyVersion: z.literal(2).optional(),
   minChoice: z.number().int().positive(),
   maxChoice: z.number().int().positive(),
   /** доля фонда, возвращаемая игрокам, в базисных пунктах: 9500 = 95% */
@@ -64,10 +68,10 @@ export const DEFAULT_ROUND_CONFIG: RoundConfig = {
   minChoice: 10,
   maxChoice: 10000,
   rtpBps: 9500,
-  choiceWindowSec: 20,
+  choiceWindowSec: 12,
   gapBetweenRoundsSec: 3,
   iterationsCount: 10,
-  iterationMs: 2000,
+  iterationMs: 750,
   maxStepPerIteration: 100,
   toysPerRound: 8,
   goldenChanceBps: 0,
@@ -112,7 +116,7 @@ export type ErrorViewModel = z.infer<typeof ErrorViewModel>;
 // ---------- DTO ----------
 
 /** Режим варианта для бейджа в лобби: easy — ротация, norm — подиум, rich — классика. */
-export const LobbyMode = z.enum(["easy", "norm", "rich"]);
+export const LobbyMode = z.enum(["easy", "norm", "rich", "olymp"]);
 export type LobbyMode = z.infer<typeof LobbyMode>;
 
 export const GameDto = z.object({
@@ -140,6 +144,7 @@ export const ToyDto = z.object({
 });
 
 export const RoundDto = z.object({
+  botCount: z.number().int().nonnegative().optional(),
   roundId: z.number(),
   gameId: z.string(),
   gameSlug: z.string(),
@@ -231,3 +236,76 @@ export const DEFAULT_THEME: Theme = {
   assets: {},
   texts: {},
 };
+
+export const FinishInput = z.object({ roundId: z.number().int().positive() }).strict();
+export const FavoriteInput = z.object({ toyId: z.number().int().positive() }).strict();
+export const Album = z.array(
+  z.object({
+    id: z.number().int().positive(),
+    title: z.string(),
+    image: z.string(),
+    slug: z.string(),
+    track: z.string(),
+    cardNumber: z.number().int().positive().nullable().optional(),
+    raceRate: z.number().min(0).max(100).optional(),
+    appearances: z.number().int().nonnegative().optional(),
+    finishes: z.number().int().nonnegative(),
+    best: z.number().int().nullable(),
+    last: z.string().nullable(),
+    favorite: z.boolean(),
+  }),
+);
+export type Album = z.infer<typeof Album>;
+export const Saved = z.object({ saved: z.boolean() });
+export const MySupport = z.array(
+  z.object({
+    toyId: z.number().int(),
+    amount: z.number().int().positive(),
+    credited: z.number().int().nonnegative().nullish(),
+  }),
+);
+export const Party = z
+  .object({ slug: z.string().regex(/^[a-z0-9-]{2,50}$/), code: z.string().regex(/^[A-F0-9]{12}$/) })
+  .strict();
+export const Cheer = z.enum(["Браво!", "Вперёд!", "Вот это финиш!"]);
+export const PartySize = z.number().int().nonnegative();
+
+export const PartyPick = FinishInput.extend({ toyId: z.number().int().positive() }).strict();
+const Spectator = z.string().regex(/^[0-9a-f]{16}$/);
+export const PartySelf = Party.extend({ alias: Spectator });
+export const PartyRoster = Party.extend({
+  members: z.array(Spectator),
+  standings: z.array(z.object({ alias: Spectator, score: z.number().int().nonnegative() })),
+  picks: z.array(PartyPick.extend({ alias: Spectator })),
+  finishes: z.number().int().nonnegative(),
+});
+export const PartyReaction = PartySelf.extend({ text: Cheer });
+export const PartyNotice = z.enum([
+  "Выбор уже закрыт или сделан",
+  "Трибуна временно недоступна",
+  "Финиш не засчитан",
+]);
+export type PartyRoster = z.infer<typeof PartyRoster>;
+export type PartyReaction = z.infer<typeof PartyReaction>;
+export type Party = z.infer<typeof Party>;
+
+export const AnalyticsChoice = z.object({ enabled: z.boolean() }).strict();
+export const AnalyticsStatus = z.object({ enabled: z.boolean().nullable() }).strict();
+export const AnalyticsHit = z
+  .object({
+    event: z.enum([
+      "game",
+      "game-detail",
+      "profile",
+      "rewards",
+      "shop",
+      "leaderboard",
+      "referrals",
+      "finish",
+    ]),
+  })
+  .strict();
+export type ScreenEvent = z.infer<typeof AnalyticsHit>["event"];
+
+export const LocalGuestInput = z.object({}).strict();
+export const LocalGuestSession = z.object({ token: z.string().min(1) }).strict();

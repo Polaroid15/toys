@@ -1,23 +1,22 @@
-import { and, desc, eq, gte, sql } from "drizzle-orm";
-import type { FastifyInstance } from "fastify";
-import { z } from "zod";
 import {
   choices,
   credit,
   customerDailyRewards,
+  type Db,
   debit,
   featureFlags,
   getBalance,
   inTransaction,
-  type Db,
   ledgerEntries,
 } from "@toys/store";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
+import type { FastifyInstance } from "fastify";
 import { requireAuth } from "../auth.js";
 import { utcStartOfDay, withClaimLock } from "../fraudGuard.js";
 
 const QUEST_GOAL = 3;
-const QUEST_REWARD = 150;
-const REVIVE_COST = 200;
+const QUEST_REWARD = 2;
+const REVIVE_COST = 3;
 const REVIVE_MIN_STREAK = 3;
 
 async function questsFlagOn(db: Db): Promise<boolean> {
@@ -41,7 +40,7 @@ export function registerQuestRoutes(app: FastifyInstance, db: Db): void {
     const customerId = req.customer?.customerId as string;
     const today = utcStartOfDay();
     const madeRows = await db
-      .select({ made: sql<number>`count(*)::int` })
+      .select({ made: sql<number>`count(distinct ${choices.roundId})::int` })
       .from(choices)
       .where(and(eq(choices.customerId, customerId), gte(choices.createdAt, today)));
     const claimedRows = await db
@@ -79,12 +78,15 @@ export function registerQuestRoutes(app: FastifyInstance, db: Db): void {
       const result = await withClaimLock(db, `${customerId}:quest_day`, async (tx) => {
         const today = utcStartOfDay();
         const madeRows = await tx
-          .select({ made: sql<number>`count(*)::int` })
+          .select({ made: sql<number>`count(distinct ${choices.roundId})::int` })
           .from(choices)
           .where(and(eq(choices.customerId, customerId), gte(choices.createdAt, today)));
         const made = madeRows[0]?.made ?? 0;
         if (made < QUEST_GOAL) {
-          return { incomplete: true as const, message: `Сделано ${made} из ${QUEST_GOAL} прогнозов` };
+          return {
+            incomplete: true as const,
+            message: `Гонок с поддержкой — ${made} из ${QUEST_GOAL}`,
+          };
         }
         const claimed = await tx
           .select({ id: ledgerEntries.id })
@@ -121,7 +123,7 @@ export function registerQuestRoutes(app: FastifyInstance, db: Db): void {
     const customerId = req.customer?.customerId as string;
     const last = await lastDailyReward(db, customerId);
     const needRevive = Boolean(
-      last && last.claimedDay === dayString(1) && last.streak >= REVIVE_MIN_STREAK,
+      last && last.claimedDay === dayString(2) && last.streak >= REVIVE_MIN_STREAK,
     );
     const balance = await getBalance(db, customerId);
     return {
@@ -143,7 +145,7 @@ export function registerQuestRoutes(app: FastifyInstance, db: Db): void {
       const last = await lastDailyReward(db, customerId);
       // Только «пропустил вчера» и стрик достаточно длинный; один раз на пропуск —
       // после вставки claimedDay станет «вчера» и needRevive сам снимется.
-      if (!last || last.claimedDay !== dayString(1) || last.streak < REVIVE_MIN_STREAK) {
+      if (!last || last.claimedDay !== dayString(2) || last.streak < REVIVE_MIN_STREAK) {
         return reply.code(409).send({ code: "revive_not_needed", message: "Стрик в порядке" });
       }
       const balance = await getBalance(db, customerId);
@@ -158,12 +160,12 @@ export function registerQuestRoutes(app: FastifyInstance, db: Db): void {
         await inTransaction(db, async (tx) => {
           await debit(tx, customerId, REVIVE_COST, "Choice", {
             sourceType: "streak_revive",
-            sourceId: { day: last.claimedDay, revivedStreak },
+            sourceId: { day: dayString(1), revivedStreak },
           });
           // склейка: вчерашний день считается забранным
           await tx.insert(customerDailyRewards).values({
             customerId,
-            claimedDay: last.claimedDay,
+            claimedDay: dayString(1),
             streak: revivedStreak,
             amount: 0n,
           });

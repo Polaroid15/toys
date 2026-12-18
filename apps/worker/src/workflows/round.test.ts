@@ -14,7 +14,7 @@ describe("roundWorkflow (time-skipping)", () => {
     await testEnv.teardown();
   });
 
-  it("окно ставок → 3 итерации → финализация, в правильном порядке", async () => {
+  it.each([true, false])("выбор, три этапа и финиш, аркада %s", async (arcade) => {
     const { client, nativeConnection } = testEnv;
 
     const calls: string[] = [];
@@ -35,6 +35,7 @@ describe("roundWorkflow (time-skipping)", () => {
           roundId: 42,
           choiceWindowMs: 60_000,
           config: {
+            economyVersion: arcade ? 2 : undefined,
             minBet: 10,
             maxBet: 10000,
             rtpBps: 9500,
@@ -67,7 +68,7 @@ describe("roundWorkflow (time-skipping)", () => {
     const result = await worker.runUntil(
       client.workflow.execute(roundWorkflow, {
         taskQueue: "test-round",
-        workflowId: "round-test-1",
+        workflowId: `round-test-${arcade}`,
         args: ["fruits"],
       }),
     );
@@ -75,10 +76,7 @@ describe("roundWorkflow (time-skipping)", () => {
     expect(result.winnerToyId).toBe(2);
     expect(calls).toEqual([
       "init:fruits",
-      "wave:42:1",
-      "wave:42:2",
-      "wave:42:3",
-      "wave:42:4",
+      ...(arcade ? [] : ["wave:42:1", "wave:42:2", "wave:42:3", "wave:42:4"]),
       "iter:42:0",
       "iter:42:1",
       "iter:42:2",

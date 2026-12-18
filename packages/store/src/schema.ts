@@ -8,6 +8,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -121,11 +122,15 @@ export const toys = pgTable(
       .notNull()
       .references(() => games.id),
     title: varchar("title", { length: 100 }).notNull(),
+    cardNumber: integer("card_number"),
     imageUrl: text("image_url").notNull(),
     isAvailable: boolean("is_available").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("toy_game_idx").on(t.gameId)],
+  (t) => [
+    index("toy_game_idx").on(t.gameId),
+    uniqueIndex("toy_card_number_idx").on(t.gameId, t.cardNumber),
+  ],
 );
 
 /** Раунды. config — снапшот на момент старта (детерминизм воркфлоу). */
@@ -195,10 +200,11 @@ export const choices = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     /** Страховка ставки (+20% при списании; проигрыш → возврат 50%) */
     insured: boolean("insured").notNull().default(false),
-},
+  },
   (t) => [
     uniqueIndex("choice_idempotency_uidx").on(t.idempotencyKey),
     index("choice_round_idx").on(t.roundId),
+    index("choice_spectator_idx").on(t.roundId, t.customerId),
     index("choice_customer_idx").on(t.customerId),
   ],
 );
@@ -350,3 +356,25 @@ export const auditLog = pgTable(
   },
   (t) => [index("audit_log_created_idx").on(t.createdAt)],
 );
+
+export const spectatorFinishes = pgTable(
+  "spectator_finish",
+  {
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    roundId: bigint("round_id", { mode: "number" })
+      .notNull()
+      .references(() => rounds.id),
+  },
+  (t) => [primaryKey({ columns: [t.customerId, t.roundId] })],
+);
+
+export const favoriteToys = pgTable("favorite_toy", {
+  customerId: uuid("customer_id")
+    .primaryKey()
+    .references(() => customers.id),
+  toyId: bigint("toy_id", { mode: "number" })
+    .notNull()
+    .references(() => toys.id),
+});

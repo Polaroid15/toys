@@ -6,7 +6,7 @@ import { z } from "zod";
 import { requireAuth } from "../auth.js";
 import { publishBalanceEvent } from "../choices.js";
 
-const DEFAULT_LADDER = [50, 75, 100, 150, 200, 300, 500];
+const DEFAULT_LADDER = [1, 1, 1, 2, 2, 3, 4];
 
 const LadderSchema = z.object({
   amounts: z.array(z.number().int().positive()).min(1).max(30).catch(DEFAULT_LADDER),
@@ -50,7 +50,8 @@ export function registerDailyRoutes(app: FastifyInstance, db: Db): void {
     const last = claims[0];
     const claimedToday = last?.claimedDay === todayUtc();
     // серия продолжается, если последний забор был вчера; иначе начнём с 1
-    const currentStreak = last && last.claimedDay === yesterdayUtc() ? last.streak : 0;
+    const currentStreak =
+      last && (claimedToday || last.claimedDay === yesterdayUtc()) ? last.streak : 0;
     const nextAmount = ladder[currentStreak % ladder.length] ?? ladder[0] ?? 0;
     return {
       active: true,

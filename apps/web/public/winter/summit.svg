@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 720 338"><title>Новогодний Олимп</title>
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#15385b"/><stop offset="1" stop-color="#52b9cd"/></linearGradient>
+ <g id="tree" stroke="#142f46" stroke-linejoin="round" stroke-width="4">
+  <path fill="#146758" d="M0 -155 -34 -92 -21 -94 -48 -45 -33 -48 -61 -3 Q-4 12 61 -3L32 -48 47 -45 22 -94 34 -92Z"/>
+  <path fill="#fffdf3" d="M0 -155 -33 -95 -12 -102 -3 -96 11 -107 33 -95ZM-27 -82 -47 -46 -21 -55 -8 -50 9 -58 20 -53 47 -46 31 -75 14 -67 -5 -74 -20 -69Z"/>
+  <path fill="none" stroke="#80d6d5" stroke-width="7" d="M-44 -13 -14 -19 3 -14 20 -24 42 -18"/>
+  <circle fill="#ffb940" cx="-16" cy="-35" r="7"/><circle fill="#ff745e" cx="12" cy="-88" r="7"/><circle fill="#ffb940" cx="24" cy="-32" r="6"/>
+ </g>
+ <path id="star" d="M0 -27 8 -8 29 -6 13 8 18 29 0 18 -18 29 -13 8 -29 -6 -8 -8Z" fill="#ffcd4c" stroke="#152f47" stroke-width="4" stroke-linejoin="round"/>
+ <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path fill="#fffdf6" d="M0 0H24V24H0Z"/><path d="M0 0H12V12H0ZM12 12H24V24H12Z" fill="#17344a"/></pattern>
+ <pattern id="snow" width="117" height="87" patternUnits="userSpaceOnUse" fill="#fffef0"><circle cx="18" cy="33" r="3"/><circle cx="90" cy="5" r="2"/><circle cx="72" cy="73" r="4"/><path d="M101 41l3 8 8 3-8 3-3 8-3-8-8-3 8-3Z"/></pattern>
+ <g id="spark" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round">
+ <path d="M0 -21V-49M0 21V49M-21 0H-49M21 0H49M-15 -15 -34 -34M15 -15 34 -34M15 15 34 34M-15 15 -34 34"/>
+ <path stroke-width="8" d="M-23 -50v1M-51 -21v1M-51 21v1M-22 50v1M22 50v1M51 21v1M51 -21v1M23 -50v1"/>
+ </g>
+</defs>
+<path fill="url(#sky)" d="M0 0H720V338H0Z"/>
+<path fill="#5edbc9" opacity=".48" d="M0 26 146 99 206 74 288 124 442 67 523 97 720 8 720 99 515 119 458 96 290 160 204 104 154 126 0 70Z"/>
+<path fill="url(#snow)" d="M0 0H720V185H0Z"/>
+<use xlink:href="#spark" transform="translate(217 84) scale(.8)" color="#ff9779"/>
+<use xlink:href="#spark" transform="translate(514 78) rotate(15)" color="#ffda69"/>
+<path fill="#92c8e3" stroke="#193650" stroke-width="4" d="M-20 174 100 90 185 177 277 115 379 210 551 107 605 138 688 76 755 139V338H-20Z"/>
+<path fill="#fffcf4" d="M36 138 100 93 155 150 102 125 89 139 76 121ZM230 149 277 118 316 154 278 138 256 148 254 137ZM505 137 551 110 582 128 548 124 538 135 531 129ZM639 115 688 79 720 109 691 100 677 117 663 106Z"/>
+<path fill="#5ba8bf" d="M0 180Q90 134 206 188T502 166T720 137V338H0Z"/>
+<g fill="#e86652" stroke="#17334b" stroke-width="4">
+<path d="M533 171V139L570 117 605 139V171Z"/><path d="M587 124V105H599V136Z"/>
+<path fill="#fffdf4" d="M516 140 569 104 621 140 614 149 569 120 522 150Z"/>
+<path fill="#ffda65" d="M551 144h13v17h-13ZM576 144h13v17h-13Z"/>
+</g>
+<path fill="#fffdf5" stroke="#17334b" stroke-width="4" d="M-9 209Q188 126 360 148Q556 135 740 195V370H-9Z"/>
+<path fill="#b9e8ef" d="M0 242 279 150 351 147 140 338H0ZM720 244 450 147 390 147 580 338H720Z"/>
+<path fill="#8bc8de" d="M106 338 290 180 157 338M570 338 435 179 626 338"/>
+<path fill="none" stroke="#97c6da" stroke-width="5" stroke-dasharray="16 14" d="M321 338 354 151M414 338 368 151"/>
+<g stroke="#142f46" stroke-width="4">
+<path fill="#ff735b" d="M280 164V77H292V164ZM428 164V77H440V164Z"/>
+<path fill="url(#grid)" d="M276 74H444V104H276Z"/>
+<path fill="#fffef6" d="M274 74Q268 61 282 61L321 62Q359 48 390 62L436 60Q450 60 446 74Z"/>
+</g>
+<use xlink:href="#star" transform="translate(360 45)"/>
+<use xlink:href="#tree" transform="translate(130 220) scale(.76)"/>
+<use xlink:href="#tree" transform="translate(640 244) scale(.93)"/>
+<use xlink:href="#tree" transform="translate(28 291) scale(1.37)"/>
+<use xlink:href="#tree" transform="translate(704 301) scale(1.30)"/>
+<path fill="#fffef5" stroke="#19344a" stroke-width="4" d="M-10 289Q60 253 155 338H-10ZM730 286Q658 251 556 338H730Z"/>
+<path fill="#a5d6e5" d="M0 299 99 330 0 312ZM720 298 625 328 720 312Z"/>
+</svg>

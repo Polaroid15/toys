@@ -28,7 +28,10 @@ export function loadImage(file: File): Promise<HTMLImageElement> {
 }
 
 /** Карта «интересности»: |Δ| яркости между соседними пикселями (Sobel-lite). */
-function interestMap(img: HTMLImageElement, size = 64): { map: Float32Array; w: number; h: number } {
+function interestMap(
+  img: HTMLImageElement,
+  size = 64,
+): { map: Float32Array; w: number; h: number } {
   const w = size;
   const h = Math.max(1, Math.round((size * img.naturalHeight) / img.naturalWidth));
   const canvas = document.createElement("canvas");
@@ -48,7 +51,6 @@ function interestMap(img: HTMLImageElement, size = 64): { map: Float32Array; w: 
   for (let y = 1; y < h - 1; y++) {
     for (let x = 1; x < w - 1; x++) {
       const i = y * w + x;
-      const l = lum[i] ?? 0;
       const dx = Math.abs((lum[i + 1] ?? 0) - (lum[i - 1] ?? 0));
       const dy = Math.abs((lum[i + w] ?? 0) - (lum[i - w] ?? 0));
       map[i] = dx + dy;
@@ -81,8 +83,10 @@ export function autoFocus(img: HTMLImageElement, targetW: number, targetH: numbe
     }
   }
   const areaSum = (x0: number, y0: number, x1: number, y1: number): number =>
-    (integral[y1 * (w + 1) + x1] ?? 0) - (integral[y0 * (w + 1) + x1] ?? 0) -
-    (integral[y1 * (w + 1) + x0] ?? 0) + (integral[y0 * (w + 1) + x0] ?? 0);
+    (integral[y1 * (w + 1) + x1] ?? 0) -
+    (integral[y0 * (w + 1) + x1] ?? 0) -
+    (integral[y1 * (w + 1) + x0] ?? 0) +
+    (integral[y0 * (w + 1) + x0] ?? 0);
 
   let bestX = 0;
   let bestY = 0;

@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "@fontsource-variable/onest";
+@import "@fontsource-variable/unbounded";
 
 @theme {
   /* Pantone 2027 Aqua Splash 14-4812 (бренд) + живые игровые акценты */
@@ -19,7 +21,8 @@
   --color-text-dim: #7a99a1;
   --color-win: #3bb273;
 
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Onest Variable", sans-serif;
+  --font-display: "Unbounded Variable", sans-serif;
   --shadow-card: 0 10px 30px rgba(31, 116, 128, 0.10), 0 2px 8px rgba(31, 116, 128, 0.06);
   --shadow-cta: 0 8px 20px rgba(47, 168, 181, 0.35);
 }
@@ -178,3 +181,71 @@ body {
   paint-order: stroke fill;
   -webkit-text-stroke: 1.5px rgba(255, 255, 255, 0.72);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .confetti-piece { display: none; }
+}
+
+/* Контраст тонких линий штатных значков на белой фишке. */
+.toy-art:is([src^="/content/variants/animals/"], [src^="/content/variants/fruits/"], [src^="/content/variants/shapes/"])[src$=".svg"]:is([src$="/1.svg"],[src$="/2.svg"],[src$="/3.svg"],[src$="/4.svg"],[src$="/5.svg"],[src$="/6.svg"],[src$="/7.svg"],[src$="/8.svg"]) {
+  filter: brightness(.58) saturate(1.6) drop-shadow(0 0 .45px #17323a);
+}
+
+.masthead {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  margin-bottom:16px;
+  font-size:15px;
+  font-weight:950;
+  letter-spacing:.06em;
+  font-style:italic;
+  text-transform:uppercase;
+}
+.masthead::after {
+  content:"";
+  flex:1;
+  height:8px;
+  border-block: 3px solid;
+  transform:skewX(-20deg);
+}
+main .rounded-2xl.bg-surface, main .race-track, main details.bg-surface {
+  border-radius:10px;
+  border:2px solid var(--color-text);
+  box-shadow:0 3px var(--color-text);
+}
+main button.rounded-full { border-radius:8px; }
+main button.bg-accent, main button.bg-sunny {color:#193444;font-weight:750;}
+main h1, .masthead, .ticket strong {font-family:var(--font-display);letter-spacing:-.04em}
+
+
+main button:focus-visible, main summary:focus-visible {outline:3px solid var(--color-brand);outline-offset:3px}
+
+/* Aqua Splash, экранное приближение. Тёмные чернила для текста на светлой заливке. */
+:root { --color-primary:#82d9d4; --ink:#193444; }
+main button.bg-brand, main button.bg-brand:active,
+
+main button[aria-pressed=true] {
+  background:var(--color-primary);
+  color:var(--ink);
+  font-weight:800;
+}
+main button.bg-brand {
+  border:2px solid var(--ink);
+  border-radius:8px;
+  box-shadow:0 3px var(--ink);
+}
+main button.bg-brand:active { transform:translateY(2px); box-shadow:0 1px var(--ink); }
+main .masthead::after { background:repeating-linear-gradient(90deg,var(--color-primary) 0 15px,transparent 15px 19px); height:12px; }
+
+/* Свободное поле сохраняет края логотипов в круглых фишках. */
+img.toy-art[src^="/content/variants/neuralogo/"] {
+  background:white;
+  padding: 11%;
+  box-sizing:border-box;
+}
+img.rounded-full[src^="/content/variants/neuralogo/"]:not(.toy-art) {padding: 3px;}

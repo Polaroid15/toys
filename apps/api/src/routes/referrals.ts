@@ -5,7 +5,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth.js";
 
-const BonusSchema = z.object({ bonus: z.number().int().positive().catch(200) });
+const BonusSchema = z.object({ bonus: z.number().int().positive().catch(5) });
 
 export function registerReferralRoutes(app: FastifyInstance, db: Db): void {
   app.get("/referrals", { preHandler: requireAuth }, async (req) => {
