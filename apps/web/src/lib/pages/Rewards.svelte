@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { caps } from "../counts.js";
   import { BadgeCheck, Check, Flame, Gift, Target } from "lucide-svelte";
   import { onMount } from "svelte";
   import { hapticLight } from "../telegram.js";
@@ -125,7 +126,7 @@
 {:else}
   {#if revive?.needRevive && !reviveDone}
     <div class="club-sheet club-row">
-      <Flame/><span>Вернуть серию за {revive.cost} кэпс.<small>Дней подряд · {revive.streak}</small></span>
+      <Flame/><span>Вернуть серию за {caps(revive.cost)}<small>Дней подряд · {revive.streak}</small></span>
       <button class="club-action" disabled={reviveBusy || revive.affordable === false} onclick={reviveNow}>
         {reviveBusy ? "…" : revive.affordable === false ? "Мало кэпсов" : "Вернуть"}
       </button>
@@ -150,7 +151,7 @@
         {#if daily.claimedToday}
           <BadgeCheck/><span>Сегодня получено<small>Завтра +{daily.nextAmount}</small></span>
         {:else}
-          <span>Заходи каждый день подряд</span>
+          <span>Забирай награду каждый день</span>
           <button class="club-action" disabled={claiming} onclick={claimDaily}>{claiming?"Получаем…":"Забрать +"+daily.nextAmount}</button>
         {/if}
       </div>
@@ -162,7 +163,7 @@
         <div class="club-row">
           <Target/>
           <span>Задание дня · +{quest.reward}
-            <small>{questNote || (quest.claimed ? "Награда получена" : "Гонки с твоей фишкой · "+quest.made+" из "+quest.goal)}</small>
+            <small>{questNote || (quest.claimed ? "Награда получена" : "Выбери фишку в разных гонках · "+quest.made+" из "+quest.goal)}</small>
             <progress class="club-progress" aria-label="Прогресс задания" value={quest.made} max={quest.goal}></progress>
           </span>
           {#if quest.claimed}<BadgeCheck/>

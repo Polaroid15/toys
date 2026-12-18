@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { points } from "../counts.js";
   import { onMount } from "svelte";
   import trophy from "@phosphor-icons/core/assets/duotone/trophy-duotone.svg?raw";
   const periods = [["all","Всё время"],["day","Сегодня"]] as const;
@@ -53,7 +54,7 @@
     {#if !board.me.onBoard}
       <progress class="club-progress" aria-label="Очки для попадания в топ" max={board.minPoints} value={board.me.totalPoints}></progress>
     {/if}
-    <p class="px-3 py-2 text-sm font-bold">Для попадания в топ нужно набрать {board.minPoints} очков</p>
+    <p class="px-3 py-2 text-sm font-bold">Для попадания в топ нужно набрать {points(board.minPoints)}</p>
   </section>
   {#if !board.entries.length}
     <p class="text-center mb-3">Пока никто не прошёл в топ.</p>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { caps, cards as cardCount } from "../counts.js";
   import {winterTitle} from "../winter.js";
   import PartyPanel from "../components/Party.svelte";
   import GameInfo from "../components/GameInfo.svelte";
@@ -211,7 +212,7 @@
               if(activePage)partyPanel?.watched(event.round.roundId);
               if((event.round.config.collection || event.round.config.neuralDeck) && finish?.roundId===event.round.roundId){
                 const fresh=event.round.toys.filter(t=>!cards?.has(t.id));
-                reward=!cards?"Карточки в альбоме":fresh.length>2?"Новых карточек — "+fresh.length:fresh.length?"Впервые в альбоме · "+fresh.map(t=>t.title).join(", "):"Коллекция обновлена";
+                reward=!cards?"Карточки в альбоме":fresh.length>2?cardCount(fresh.length):fresh.length?"Впервые в альбоме · "+fresh.map(t=>t.title).join(", "):"Коллекция обновлена";
                 for(const toy of fresh)cards?.add(toy.id);
               }
               albumError=false;
@@ -314,7 +315,7 @@
     try {
       const res = await claimSecondChance({ roundId: secondChanceRoundId });
       balance = res.balance;
-      lastWinBanner = { title: `Второй шанс: +${res.amount} кэпсов`, subtitle: "Часть поддержки возвращена" };
+      lastWinBanner = { title: `Второй шанс: +${caps(res.amount)}`, subtitle: "Часть поддержки возвращена" };
     } catch {
       lastWinBanner = {title:"Возврат недоступен",subtitle:"Проверь баланс"};
     } finally {
@@ -475,7 +476,7 @@
   {/if}
 {#if secondChanceRoundId !== null}
   <div class="mb-3 flex items-center justify-between rounded-2xl border border-brand/40 bg-surface p-3">
-    <div class="text-xs text-text-dim">Не угадал? Верни часть поддержки</div>
+    <div class="text-xs text-text-dim">Верни часть поддержки</div>
     <button
       type="button"
       class="rounded-full bg-brand px-3 py-1.5 text-xs font-semibold text-bg active:bg-brand-strong"
@@ -497,7 +498,7 @@
 
   {#if albumError}<p role="status">Не удалось сохранить финиш в профиле.</p>{/if}
     <details class="my-3 bg-surface px-3 text-xs">
-      <summary class="cursor-pointer py-3 font-bold">Фонд · {round.toys.reduce((s,t)=>s+t.totalChoice,0)} кэпсов · {round.botCount===undefined?"возможны боты":"ботов: "+round.botCount}</summary>
+      <summary class="cursor-pointer py-3 font-bold">Фонд · {caps(round.toys.reduce((s,t)=>s+t.totalChoice,0))} · {round.botCount===undefined?"возможны боты":"ботов: "+round.botCount}</summary>
       {#if round.config.economyVersion===2}
       <p class="pb-2">Только игроки. Доля платформы {(10000-round.config.rtpBps)/100}% с округлением до кэпса. Из остатка 70% с округлением вниз возвращаются всем по доле участия. Остальное делится поровну между лидерами с поддержкой, затем по вкладу игроков. Если лидеров никто не выбрал, всё вернётся.</p>
       {:else}
@@ -541,7 +542,7 @@
           <div class="flex-1">
             <div class="text-base font-bold leading-tight">Поддержать {chooserToy.title}</div>
             <div class="text-xs text-text-dim">
-              Окно выбора: {secondsLeft} сек · баланс {balance} кэпсов
+              До старта {secondsLeft} с · баланс {caps(balance)}
               {#if myChoiceAmounts[chooserToy.id] !== undefined}
                 · уже поддержано: {myChoiceAmounts[chooserToy.id]}
               {/if}
@@ -591,12 +592,10 @@
             : !choosingOpen
               ? "Окно выбора закрылось"
               : offline || syncing ? "Нет связи" : !Number.isSafeInteger(choiceAmount) || choiceAmount>round.config.maxChoice ? "Введи целое число до "+round.config.maxChoice : choiceAmount < round.config.minChoice
-                ? `Минимум ${round.config.minChoice} кэпсов`
+                ? `Минимум ${caps(round.config.minChoice)}`
                 : total > balance
                   ? `Не хватает кэпсов — баланс ${balance}`
-                  : myChoiceAmounts[chooserToy.id] !== undefined
-                    ? `Списать ${total} кэпсов`
-                    : `Списать ${total} кэпсов`}
+                  : `Списать ${caps(total)}`}
         </button>
         <button
           type="button"

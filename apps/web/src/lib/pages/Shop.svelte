@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { caps } from "../counts.js";
   import coins from "@phosphor-icons/core/assets/duotone/coins-duotone.svg?raw";
   import { ArrowUpRight } from "lucide-svelte";
   import { onMount } from "svelte";
@@ -27,7 +28,7 @@
     claiming = true;
     try {
       const res = await claimAlphaStars();
-      claimedNote = `+${res.amount} кэпсов — баланс ${res.balance}`;
+      claimedNote = `+${caps(res.amount)} — баланс ${res.balance}`;
       alpha = alpha ? { ...alpha, claimedToday: true, balance: res.balance } : alpha;
     } catch (err) {
       claimedNote = err instanceof Error ? err.message : "не вышло";
@@ -51,7 +52,7 @@
     {#if loading}<p role="status">Проверяем баланс…</p>
     {:else if failed}<p role="alert">Не удалось проверить баланс. Открой магазин ещё раз.</p>
     {:else if alpha?.faucetOn}
-      <p>Если на счету меньше {alpha.threshold} кэпсов, можно бесплатно пополнить баланс до {alpha.topUpTo} один раз в сутки.</p>
+      <p>Если баланс ниже {alpha.threshold}, раз в сутки его можно бесплатно пополнить до {alpha.topUpTo}.</p>
       {#if claimedNote}<p class="mt-2 font-bold" role="status">{claimedNote}</p>{/if}
       {#if alpha.claimedToday}<p class="mt-2">Сегодня уже получено. Загляни завтра.</p>{/if}
     {:else}<p>Пополнение пока недоступно.</p>{/if}

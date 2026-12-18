@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { points } from "../counts.js";
   import {onMount} from "svelte";
   import {Cheer,Party,PartySelf,PartyRoster,PartyReaction,PartyNotice,type RoundDto} from "@toys/shared";
   import {Users,Send,Copy,Medal,Trophy,Crown,ChevronDown} from "lucide-svelte";
@@ -22,6 +23,7 @@
   const link=$derived(code?inviteLink(location.origin,slug,code,import.meta.env.VITE_TELEGRAM_APP_URL??""):"");
   const local=$derived(/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(link));
   const picks=$derived(roster?.picks.filter(p=>p.roundId===round.roundId)??[]);
+  const fans=$derived(roster?.members.slice().sort((a,b)=>Number(b===alias)-Number(a===alias)) ?? []);
   const mine=$derived(picks.find(p=>p.alias===alias));
   const medals=[{at:1,name:"Дуэт",icon:Medal},{at:5,name:"Команда",icon:Trophy},{at:20,name:"Легенды",icon:Crown}];
   function flash(text:string){
@@ -35,7 +37,7 @@
   }
   function join(value:string,creating=false){
     const p=Party.safeParse({slug,code:value.trim().toUpperCase()});
-    if(!p.success){flash("Нужны 12 символов от 0 до 9 и от A до F");return;}
+    if(!p.success){flash("Введи 12 символов. Подойдут цифры 0–9 и латинские буквы A–F.");return;}
     invited=false;
     clearInvitation();
     code=p.data.code;
@@ -126,7 +128,7 @@
     function notice(raw:unknown){
       const n=PartyNotice.safeParse(raw);
       if(code&&n.success){
-        flash(n.data);
+        flash(n.data==="Выбор уже закрыт или сделан"?"В этой гонке уже нельзя выбрать фишку":n.data);
         if(!alias){clearTimeout(retryTimer);retryTimer=setTimeout(connect,900);}
       }
     }
@@ -153,26 +155,27 @@
 <section class="stand" class:live={!!roster}>
   <button class="heading" aria-expanded={expanded} onclick={()=>expanded=!expanded}>
     <Users size={18}/>{invited?"Приглашение на трибуну":"Своя трибуна"}
-    <span>{roster?"На трассе · "+roster.members.length:code?"Подключаемся…":invited?"":"Смотреть вместе"}</span><ChevronDown size={16}/>
+    <span>{roster?"Зрители · "+fans.length:code?"Подключаемся…":invited?"":"Смотреть вместе"}</span><ChevronDown size={16}/>
   </button>
   {#if roster}
     <div class="crowd">
-      {#each roster.members as id (id)}
+      {#each fans as id (id)}
         {@const pick=picks.find(p=>p.alias===id)}
         {@const toy=round.toys.find(t=>t.id===pick?.toyId)}
-        <div class="fan">
+        <div class="fan" class:self={id===alias}>
           {@render face(id)}
-          <div><b>{id===alias?"Ты":avatar(id).label}</b><span>{toy?.title??"Смотрит"}</span></div>
-          {#if toy}<img src={toy.imageUrl} class="choice toy-art" alt=""/>{/if}
+          <div><b>{id===alias?"Ты":avatar(id).label}</b><span>{toy ? toy.title : id===alias ? "Смотришь" : "Смотрит"}</span></div>
+          {#if toy}<span class="choice"><img src={toy.imageUrl} class="toy-art" alt=""/></span>{/if}
         </div>
       {/each}
     </div>
     {#if canPick && !mine}
-      <div class="pickers">
-        <b>Болею за <br/>· бесплатно</b>
+      <div class="pickers" style:--columns={round.toys.length>6?4:round.toys.length}>
+        <b>За кого болеешь? <span>Бесплатно</span></b>
         {#each round.toys as toy (toy.id)}
-          <button aria-label={"Болею за "+toy.title} title={toy.title} onclick={()=>socket.emit("party:pick",{roundId:round.roundId,toyId:toy.id})}>
-            <img class="choice toy-art" src={toy.imageUrl} alt=""/>
+          <button aria-label={"Выбрать фишку «"+toy.title+"» на трибуне"} title={toy.title} onclick={()=>socket.emit("party:pick",{roundId:round.roundId,toyId:toy.id})}>
+            <span class="choice"><img class="toy-art" src={toy.imageUrl} alt=""/></span>
+            <span class="toy-name">{toy.title}</span>
           </button>
         {/each}
       </div>
@@ -186,9 +189,9 @@
   {#if expanded}
     <div class="panel">
       {#if !code}
-        <p>Создавая трибуну или входя в неё, ты показываешь участникам свой игровой псевдоним и бесплатный выбор «Болею за». Имя в Telegram и баланс скрыты.</p>
-        <p>Для общего рейтинга сохраняются выборы и финиши под псевдонимом. Очки и значки видны всем, у кого есть ссылка или код.</p>
-        <p>Вход сохранится на этом устройстве для всех трасс до выхода. На каждой трассе своя группа зрителей.</p>
+        <p>На трибуне другие зрители увидят твой игровой псевдоним и фишку, за которую ты болеешь. Имя в Telegram и баланс скрыты.</p>
+        <p>Для рейтинга мы сохраняем твой выбор и финиши под псевдонимом. Очки и значки видны всем, у кого есть ссылка или код.</p>
+        <p>Вход сохранится на этом устройстве до выхода. Код общий для всех трасс. Чтобы смотреть вместе, откройте одну и ту же трассу.</p>
         {#if !invited}
           <button class="primary" onclick={create}>Создать трибуну</button>
         {/if}
@@ -200,7 +203,7 @@
       {:else}
         {#if alias}<div class="identity">{@render face(alias)} Твой псевдоним · {avatar(alias).label}</div>{/if}
         <div class="actions">
-          <button class="primary" onclick={()=>copy(link)}><Copy size={15}/> Ссылка</button>
+          <button class="primary" aria-label="Скопировать ссылку" onclick={()=>copy(link)}><Copy size={15}/> Ссылка</button>
           <button class="primary" onclick={share}><Send size={15}/> Telegram</button>
         </div>
         <div class="roomcode"><strong>{code}</strong><button class="link" onclick={()=>copy(code)}>Скопировать код</button></div>
@@ -214,9 +217,9 @@
             {/each}
           </div>
           <h3>Рейтинг трибуны</h3>
-          <p>Досмотрите гонку хотя бы вдвоём. Если фишка из «Болею за» в призах, получишь 1 очко. Выбор один до старта. Кэпсы не нужны.</p>
+          <p>До старта выбери одну фишку бесплатно. Изменить выбор нельзя. Досмотри гонку хотя бы с одним другом. Если твоя фишка попадёт в призы, ты получишь 1 очко.</p>
           {#each roster.standings as row,i (row.alias)}
-            <div class="score">{i+1} {@render face(row.alias)} {avatar(row.alias).label}{row.alias===alias?" · ты":""}<b>{row.score} очк.</b></div>
+            <div class="score">{i+1} {@render face(row.alias)} {avatar(row.alias).label}{row.alias===alias?" · ты":""}<b>{points(row.score)}</b></div>
           {/each}
         {:else}
           <button class="link" onclick={connect}>Подключиться снова</button>
@@ -228,54 +231,63 @@
   {#if message}<p role="status" class="flash">{message}</p>{/if}
   {#if reaction}
     {#key reaction}
-      <div class="shout" role="status">{@render face(reaction.alias)} {avatar(reaction.alias).label} · {reaction.text}</div>
+      <div class="shout" role="status">{@render face(reaction.alias)} {reaction.alias===alias?"Ты":avatar(reaction.alias).label} · {reaction.text}</div>
     {/key}
   {/if}
 </section>
 <style>
   .stand{position:relative;margin:8px 0 12px;color:#193444;background:#fffdf6;border:2px solid;border-radius:10px;box-shadow:0 3px #193444;font-size:13px;line-height:1.35}
   .stand::before{content:"";display:block;height:6px;border-radius:7px 7px 0 0;background:repeating-linear-gradient(-60deg,#193444 0 6px,#82d9d4 6px 12px)}
-  .stand.live .crowd{background:linear-gradient(transparent 65%,#102537 65% 73%,transparent 73%)}
+
   .stand.live{background:#193444;color:#fffdf6;border-color:#193444}
   .heading,.actions,.score,.identity,.crowd,.fan,.pickers,.cheers,.shout,form,.primary{display:flex;align-items:center;gap:6px}
-  .heading{width:100%;padding:0 10px;min-height:40px;font-weight:850}
+  .heading{width:100%;padding:0 10px;min-height:44px;font-weight:850}
   .heading span{margin-left:auto;font-size:11px}
   .heading[aria-expanded=true] :global(svg:last-child){rotate:180deg}
-  .crowd,.pickers{overflow-x:auto;padding:3px 8px 7px}
-  .fan{flex:none;padding-right:8px;border-right:1px solid #ffffff44;font-size:11px}
-  .fan span{display:block;color:#89e1d6}
+  .crowd{overflow-x:auto;padding:2px 8px 8px;scroll-snap-type:x proximity}
+  .fan{display:flex;flex:0 0 calc(50% - 3px);min-width:0;padding:6px;gap:5px;background:#102537;border-radius:6px;font-size:12px;scroll-snap-align:start}
+  .fan.self{box-shadow:inset 0 0 0 1px #82d9d4}
+  .fan div{min-width:0;flex:1}
+  .fan b,.fan div span{display:block;overflow-wrap:anywhere;line-height:1.2}
+  .fan div span{color:#89e1d6}
+  .fan div{display:grid;gap:2px}
+  @media(max-width:365px){.fan{font-size:11px;padding:5px 4px;gap:3px}.fan .face{width:26px;height:26px}}
   .face,.choice{width:32px;height:32px;border-radius:50%;border:2px solid #fffdf6;background:white;object-fit:contain;flex:none}
   .face{display:grid;place-items:center;overflow:hidden;border-width:3px}
   .face img{width:100%;height:100%;scale:1.55}
-  .choice{width:26px;height:26px;border:1px solid #193444}
-  .pickers{font-size:11px;color:#ffce57;padding-block:0;gap:3px}
-  .pickers button{min-width:34px;min-height:42px;display:grid;place-items:center;flex:1}
-  .pickers .choice{width:33px;height:33px}
-  .pickers:has(button:nth-of-type(7)){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
-  .pickers:has(button:nth-of-type(7)) b{grid-column:1/-1;text-align:center}
-  .pickers:has(button:nth-of-type(7)) br{display:none}
-  @media(max-width:365px){
-    .pickers{flex-wrap:wrap}
-    .pickers b{width:100%;text-align:center}
-    .pickers br{display:none}
-  }
+  .choice{display:grid;place-items:center;overflow:hidden;width:26px;height:26px;border:1px solid #193444}
+  .choice img{width:100%;height:100%;object-fit:contain}
+  .choice img:is([src^="/content/variants/fruits/"],[src^="/content/variants/animals/"],[src^="/content/variants/shapes/"]):is([src$="/1.svg"],[src$="/2.svg"],[src$="/3.svg"],[src$="/4.svg"],[src$="/5.svg"],[src$="/6.svg"],[src$="/7.svg"],[src$="/8.svg"]){scale:1.28}
+  .toy-name{max-width:100%;font-size:11px;line-height:1.1;overflow-wrap:anywhere;font-weight:650}
+  .fan{align-self:stretch}
+  .pickers button{min-width:0;gap:6px;grid-template-rows:36px 1fr;align-items:start;padding:4px 1px}
+  @media(max-width:365px){.pickers:has(button:nth-of-type(6):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}}
+  .pickers{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:0;padding:0 8px 6px}
+  .pickers b{grid-column:1/-1;display:flex;justify-content:space-between;font-size:12px;margin:2px 2px 4px}
+  .pickers b span{color:#ffcf56}
+  .pickers button{min-height:44px;display:grid;justify-items:center}
+  .pickers button:active{transform:translateY(2px)}
+  .pickers .choice{width:36px;height:36px;border:2px solid #fffdf6;box-shadow:0 3px #102537}
   .cheers{padding:5px 7px 7px}
-  .cheers button{min-height:36px;flex:auto;background:#82d9d4;color:#193444;font-size:12px;font-weight:800;border-radius:5px}
+  .cheers button{min-height:44px;flex:auto;background:#82d9d4;color:#193444;font-size:12px;font-weight:800;border-radius:5px}
+  button,input{scroll-margin-block:64px 92px}
   button:disabled{opacity:.55}
   .flash{text-align:center;background:#ffcf56;color:#193444;border-radius:4px;padding:4px;font-weight:800;font-size:12px}
-  .shout{position:absolute;z-index:6;left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:none;background:#ffcf56;color:#193444;font-weight:900;border-radius:6px;border:2px solid;box-shadow:0 3px;padding:4px 10px}
-  .shout{animation:rise 2.2s ease both;bottom:calc(100% + 11px);padding:2px 8px;font-size:12px}
+  .shout{position:absolute;z-index:6;left:6px;right:32px;min-height:36px;justify-content:center;text-align:center;pointer-events:none;background:#ffcf56;color:#193444;font-weight:900;border-radius:6px;border:2px solid;box-shadow:0 3px;padding:4px 10px}
+  .shout{animation:rise 2.2s ease both;top:10px;padding:2px 8px;font-size:12px}
+  .stand:has(.shout) .heading{color:transparent}
+  .stand:has(.shout) .heading :global(svg:last-child){color:#fffdf6}
   .shout .face{width:24px;height:24px}
-  @keyframes rise{0%{translate:0 16px;opacity:0}12%,80%{opacity:1}100%{translate:0 -16px;opacity:0}}
+  @keyframes rise{0%{translate:0 4px;opacity:0}12%,80%{opacity:1}100%{translate:0 -4px;opacity:0}}
   .panel{border-top:2px dashed #19344455;color:#193444;background:#fffdf6;padding:10px;border-radius:0 0 8px 8px}
   .panel p{font-size:12px;margin:3px 0 9px}
-  .primary,input{padding:8px;min-height:42px;border-radius:6px;border:2px solid #193444;min-width:0}
+  .primary,input{padding:8px;min-height:44px;border-radius:6px;border:2px solid #193444;min-width:0}
   .primary{justify-content:center;flex:1;font-weight:850;box-shadow:0 2px;background:#82d9d4}
   .actions button:last-child{background:#ffcf56}
   .panel>.primary{width:100%}
   form,.actions{margin:10px 0 6px}
   input{width:62%;font-family:monospace;text-transform:uppercase}
-  .link{min-height:40px;text-decoration:underline;font-weight:700}
+  .link{min-height:44px;text-decoration:underline;font-weight:700}
   .roomcode{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   strong{font-family:monospace;user-select:all}
   .medals{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
@@ -283,5 +295,8 @@
   .medals .earned{background:repeating-conic-gradient(#ffce54 0 12deg,#ffe68e 12deg 24deg);border:2px solid;box-shadow:0 2px}
   h3{font:800 13px var(--font-display);margin:14px 0 8px}
   .score{border-bottom:1px solid #19344433;padding:3px 0}
-  .score b{margin-left:auto}
+  .score b{margin-left:auto;white-space:nowrap}
+  .score{flex-wrap:wrap}
+  .heading :global(svg){flex:none}
+  input{font-size:16px}
 </style>

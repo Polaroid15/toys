@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { caps } from "../counts.js";
   import { onMount } from "svelte";
   import { ArrowLeft, Share2 } from "lucide-svelte";
   import { fetchReferrals, type ReferralsInfo } from "../api.js";
@@ -33,7 +34,7 @@
     {#if info.code}
       <strong>{info.code}</strong>
       <div class="p-4">
-        <p class="mb-3 text-sm">Бонус за первый выбор друга в гонке · +{info.bonus} кэпс.</p>
+        <p class="mb-3 text-sm">Бонус за первый выбор друга в гонке · +{caps(info.bonus)}</p>
         <button class="club-action w-full" onclick={share}><Share2 size={18}/>Поделиться в Telegram</button>
       </div>
     {:else}

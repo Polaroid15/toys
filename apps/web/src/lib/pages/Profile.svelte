@@ -108,7 +108,7 @@
     </button>
     <button class="club-row" role="switch" aria-checked={darkOn} disabled={!darkUnlocked} onclick={()=>toggleDark(!darkOn)}>
       <Moon/><span>Тёмная тема
-        {#if !darkUnlocked}<small>Сыграно {roundsPlayed} из {DARK_THEME_UNLOCK_ROUNDS} гонок для открытия</small>{/if}
+        {#if !darkUnlocked}<small>Откроется после {DARK_THEME_UNLOCK_ROUNDS} гонок · {roundsPlayed}/{DARK_THEME_UNLOCK_ROUNDS}</small>{/if}
       </span>
       {#if darkUnlocked}<i></i>{:else}<LockKeyhole size={20}/>{/if}
     </button>

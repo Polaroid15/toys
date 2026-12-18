@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { points } from "../counts.js";
   import type {RoundDto} from "@toys/shared";
   import {Share2,ChevronRight,X} from "lucide-svelte";
   let {round,reward="",current=false,outcome}:{round:RoundDto;reward?:string;current?:boolean;outcome:{win:boolean;toy:string;stake:number;full:boolean;credited?:number}|null}=$props();
@@ -8,7 +9,7 @@
   let status=$state("");
   let dialog=$state<HTMLDialogElement>();
   async function share(){
-    const text=`Гонки фишек · ${winners.length>1?"Подиум":"Финиш"}\n`+winners.map(t=>t.title+" — "+t.points+" очк.").join("\n");
+    const text=`Гонки фишек · ${winners.length>1?"Подиум":"Финиш"}\n`+winners.map(t=>t.title+" — "+points(t.points)).join("\n");
     try{
       if(navigator.share)await navigator.share({text});
       else {await navigator.clipboard.writeText(text);status="Скопировано";}
@@ -39,7 +40,7 @@
         <li>
           <span><img class="toy-art" src={t.imageUrl} alt=""/></span>
           <strong>{t.title}</strong>
-          <small>{t.points} очк.</small>
+          <small>{points(t.points)}</small>
           <b>{i+1}</b>
         </li>
       {/each}
