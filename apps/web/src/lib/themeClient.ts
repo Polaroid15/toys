@@ -2,7 +2,7 @@ import type { Theme } from "@toys/shared";
 
 /**
  * Темы (docs/05): светлая Aqua Splash — база; тёмная — разблокируемая награда
- * (10 раундов, toggle в Профиле); ивентовая тема перекрывает обе.
+ * (15 гонок, toggle в Профиле); ивентовая тема перекрывает обе.
  */
 const LIGHT_PALETTE: Theme["palette"] = {
   brand: "#146655",
@@ -25,7 +25,7 @@ const DARK_BODY_GRADIENT =
   "radial-gradient(800px 400px at -8% 18%, rgba(255, 138, 92, 0.08), transparent 55%)," +
   "linear-gradient(180deg, #0a1418 0%, #0d1b1e 100%)";
 
-export const DARK_THEME_UNLOCK_ROUNDS = 10;
+export const DARK_THEME_UNLOCK_ROUNDS = 15;
 
 export function isDarkThemeEnabled(): boolean {
   return localStorage.getItem("theme_dark") === "1";

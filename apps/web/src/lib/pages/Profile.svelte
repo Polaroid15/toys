@@ -1,6 +1,7 @@
 <script lang="ts">
+  import ClubMedals from "../components/ClubMedals.svelte";
   import { onMount } from "svelte";
-  import wheel from "@phosphor-icons/core/assets/duotone/steering-wheel-duotone.svg?raw";
+  import DriverBadge from "../components/DriverBadge.svelte";
   import { Bell, ChevronRight, LockKeyhole, Moon, Pencil, UsersRound } from "lucide-svelte";
   import { fetchMe, setReminders, updateUsername } from "../api.js";
   import { DARK_THEME_UNLOCK_ROUNDS, isDarkThemeEnabled, setDarkThemeEnabled } from "../themeClient.js";
@@ -10,7 +11,6 @@
 
   let me = $state<MeResponse | null>(null);
   let remindersOn = $state(false);
-  // Тёмная тема — разблокируемая награда: 10 раундов
   let darkUnlocked = $state(false);
   let darkOn = $state(false);
   let roundsPlayed = $state(0);
@@ -84,8 +84,7 @@
   <section class="club-print">
     <h1 class="club-strip">Лицензия гонщика</h1>
     <div class="driver">
-      <div class="wheel" aria-hidden="true">{@html wheel}</div>
-      <strong>{me.username || "Игрок"}</strong>
+      <DriverBadge races={roundsPlayed} name={me.username || "Игрок"}/>
       <button class="club-action" aria-label="Изменить имя" aria-expanded={editing}
         onclick={()=>{editing=!editing; name=me?.username ?? "";message=""}}><Pencil size={18}/></button>
     </div>
@@ -101,6 +100,7 @@
       <div><dt>Очки</dt><dd>{me.totalPoints}</dd></div>
       <div><dt>Лучший приз</dt><dd>{me.bestPrize}</dd></div>
     </dl>
+    <ClubMedals compact/>
   </section>
   <div class="club-sheet">
     <button class="club-row" onclick={()=>navigate("/profile/referrals")}>
@@ -121,9 +121,7 @@
 {/if}
 
 <style>
-  .driver{display:flex;align-items:center;gap:14px;padding:18px 12px;background:radial-gradient(#19344424 1px,transparent 1px) 0 0/5px 5px,var(--color-primary)}
-  .wheel{width:64px;flex:none;padding:4px;background:#fffdf6;border:2px solid;border-radius:50%;box-shadow:0 3px;transform:rotate(-18deg)}
-  strong{flex:1;overflow-wrap:anywhere;font:850 18px/1.2 var(--font-display);letter-spacing:-.04em}
+  .driver{display:flex;align-items:center;gap:8px;padding:14px 10px;background:radial-gradient(#19344424 1px,transparent 1px) 0 0/5px 5px,var(--color-primary)}
   dl{display:grid;grid-template-columns:repeat(3,1fr);padding:14px 0;border-top:2px solid;text-align:center}
   dl div+div{border-left:1px dashed}
   dt{font-size:12px;font-weight:650}

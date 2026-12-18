@@ -25,6 +25,7 @@
   const picks=$derived(roster?.picks.filter(p=>p.roundId===round.roundId)??[]);
   const fans=$derived(roster?.members.slice().sort((a,b)=>Number(b===alias)-Number(a===alias)) ?? []);
   const mine=$derived(picks.find(p=>p.alias===alias));
+  export function hasFanPick(){return !!mine;}
   const medals=[{at:1,name:"Дуэт",icon:Medal},{at:5,name:"Команда",icon:Trophy},{at:20,name:"Легенды",icon:Crown}];
   function flash(text:string){
     clearTimeout(noticeTimer);

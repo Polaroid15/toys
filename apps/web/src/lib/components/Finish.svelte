@@ -2,7 +2,7 @@
   import { points } from "../counts.js";
   import type {RoundDto} from "@toys/shared";
   import {Share2,ChevronRight,X} from "lucide-svelte";
-  let {round,reward="",current=false,outcome}:{round:RoundDto;reward?:string;current?:boolean;outcome:{win:boolean;toy:string;stake:number;full:boolean;credited?:number}|null}=$props();
+  let {round,verdict,reward="",current=false,outcome}:{round:RoundDto;verdict?:{title:string;hit:boolean};reward?:string;current?:boolean;outcome:{win:boolean;toy:string;stake:number;full:boolean;credited?:number}|null}=$props();
   const winners=$derived(round.toys.filter(t=>t.isWin).sort((a,b)=>b.points-a.points||a.orderNumber-b.orderNumber));
   const label=$derived(current?(winners.length>1?"Призёры":"Победитель"):"Прошлая гонка");
   const tied=$derived(winners.length===1 && round.toys.some(t=>!t.isWin && t.points===winners[0]?.points));
@@ -26,7 +26,7 @@
         {/each}
       </span>
       <span class="label">
-        <small>{label}</small>
+        <small>{label}{#if verdict && !current} · {verdict.hit?"точно!":"мимо"}{/if}</small>
         <strong>{winners.length>1?"Подиум · 3 места":winners[0]?.title+" · "+winners[0]?.points+" очк."}</strong>
       </span>
       <ChevronRight size={16}/>
@@ -45,6 +45,9 @@
         </li>
       {/each}
     </ol>
+    {#if verdict}
+      <p class="private-result"><b>{verdict.hit?"Прогноз сбылся!":"Прогноз не сбылся"}</b> · {verdict.title}</p>
+    {/if}
     {#if tied}<p>При равных очках побеждает меньший номер дорожки — №{winners[0]?.orderNumber}.</p>{/if}
     {#if reward}<p>{reward}</p>{/if}
     {#if outcome}

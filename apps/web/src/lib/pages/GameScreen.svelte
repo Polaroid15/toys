@@ -1,6 +1,7 @@
 <script lang="ts">
   import { caps, cards as cardCount } from "../counts.js";
-  import {winterTitle} from "../winter.js";
+  import { canPredict, predictedToy, predictionResult, readPrediction, savePrediction, type Prediction } from "../prediction.js";
+  import {winter,winterTitle} from "../winter.js";
   import PartyPanel from "../components/Party.svelte";
   import GameInfo from "../components/GameInfo.svelte";
   import Track from "../components/Track.svelte";
@@ -36,6 +37,7 @@
   let finish=$state<RoundDto|null>(null);
   let account=$state("");
   let partyPanel=$state<ReturnType<typeof PartyPanel>>();
+  let track=$state<ReturnType<typeof Track>>();
   let trackArea=$state<HTMLDivElement>();
   const crossing=$derived(round?.state==="finished" && round.roundId!==finish?.roundId);
   const sprinting=$derived(crossing || (round?.state==="running" && round.currentIteration===round.iterationsCount));
@@ -71,6 +73,18 @@
   let stamped = $state(false);
   let newStamp = $state(false);
   const supported = $derived(round?.toys.find((toy) => myChoiceAmounts[toy.id] !== undefined));
+  let prediction=$state<Prediction>();
+  const predictionKey=$derived("toys:prediction:"+account+":"+slug);
+  const predicted=$derived(round && !supported ? predictedToy(round,prediction) : undefined);
+  const predictionOpen=$derived(!!round && !track?.findingLeader() && !!account && !offline && !syncing && !placing && !uncertain &&
+    canPredict(round, !!supported || !!predicted || !!partyPanel?.hasFanPick()));
+  let verdict=$state<ReturnType<typeof predictionResult>>();
+  function predict(id:number){
+    if(!round || !predictionOpen || !round.toys.some(t=>t.id===id))return;
+    prediction={roundId:round.roundId,toyId:id};
+    savePrediction(predictionKey,prediction);
+    hapticLight();
+  }
   const settled=$derived(round?.state==="finished"&&!crossing);
   const modeHint = $derived(round?.config.winnerMode==="olymp"?"Один победитель":round?.config.winnerMode === "podium3"
     ? "Три призовых места"
@@ -137,7 +151,10 @@
         const support=active ? await fetchSupport(active.roundId).catch(err=>{if(err instanceof ApiError && err.status===404)return [];throw err;}) : [];
         if(!activePage||serial!==syncId)return;
         if(placing){retry=setTimeout(sync,1000);return;}
-        account=me.customerId;
+        if(account!==me.customerId){
+          account=me.customerId;
+          prediction=readPrediction(predictionKey);
+        }
         if(balanceVersion===version)balance=me.balance;
         if(snapshot===revision){
           if(active)applyBoard(active);
@@ -201,6 +218,8 @@
         lastOutcome=null;
         reward="";
         finish=event.round;
+        verdict=supported ? undefined : predictionResult(event.round,prediction);
+        if(verdict?.hit)spawnConfetti();
         const podium = event.round.toys.filter((m) => m.isWin === true);
         const winner = event.round.toys.find((m) => m.id === event.winnerToyId);
         if (winner) {
@@ -396,7 +415,7 @@
   </div>
 </div>
 
-{#if backgroundUrl}
+{#if backgroundUrl && !winter}
   <!-- Фон варианта: cover + мягкое затемнение для читаемости + живые пятна -->
   <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
     <img src={backgroundUrl} alt="" class="h-full w-full object-cover" />
@@ -431,7 +450,11 @@
           {:else}{round.config.winnerMode==="olymp"?"Подъём":"Гонка"}{/if}
         </h2>
         <p>
-          {#if round.config.golden}<b>★ Золотой раунд · 0%</b>
+          {#if settled && verdict}<b role="status">{verdict.hit?"Точно!":"Мимо"} · {verdict.title}</b>
+          {:else if predicted && !settled}<b>Твой прогноз · {predicted.title}</b>
+          {:else if track?.findingLeader()}Нажимай на лидера гонки
+          {:else if predictionOpen}{round.config.winnerMode==="podium3"?"Угадай призёра":"Угадай победителя"} · бесплатно
+          {:else if round.config.golden}<b>★ Золотой раунд · 0%</b>
           {:else if settled}{lastOutcome?lastOutcome.toy+(lastOutcome.win?" в призах":" вне призов"):modeHint}
           {:else if supported}Твой выбор · {supported.title}
           {:else if legend}★ {legend.title} на трассе · 5%
@@ -447,16 +470,20 @@
     <div class="result-slot">
       {#if finish && !crossing}
         {#key finish.roundId}
-          <Finish round={finish} {reward} current={settled} outcome={lastOutcome}/>
+          <Finish round={finish} {verdict} {reward} current={settled} outcome={lastOutcome}/>
         {/key}
+      {:else if predictionOpen}
+        <p>Один прогноз до последнего этапа</p>
+      {:else if predicted && !crossing}
+        <p>Прогноз принят · ждём финиша</p>
       {:else}
         <p>{crossing?"У финишной черты…":choosing?"Смотри финиш и собери все фишки":stamped?"Следующий выбор после финиша":"Досмотри гонку и получи печать"}</p>
       {/if}
     </div>
   </section>
-  <div bind:this={trackArea} class="race-track relative rounded-[28px] border border-white/60 {backgroundUrl ? 'race-track--clear' : ''} {round.config.golden ? 'golden-track' : ''} p-2 shadow-card">
+  <div bind:this={trackArea} class="race-track relative rounded-[28px] border border-white/60 {backgroundUrl && !winter ? 'race-track--clear' : ''} {round.config.golden ? 'golden-track' : ''} p-2 shadow-card">
     {#key round.roundId}
-      <Track {round} {crossing} amounts={myChoiceAmounts} open={choosingOpen && !offline && !syncing && !uncertain} {choose}>
+      <Track bind:this={track} {round} {crossing} {predictionOpen} {predict} {predicted} amounts={myChoiceAmounts} open={choosingOpen && !offline && !syncing && !uncertain} {choose}>
         {#if settled && newStamp}
           <button class="stamp" onclick={()=>navigate("/game")}>Печать получена · К трассам →</button>
         {:else if settled && reward}

@@ -3,7 +3,7 @@
   import type {Snippet} from "svelte";
   import type {RoundDto} from "@toys/shared";
   import {lanePosition} from "../track.js";
-  let {round,amounts,open,choose,crossing,children}:{children:Snippet;round:RoundDto;crossing:boolean;amounts:Record<number,number>;open:boolean;choose:(id:number)=>void}=$props();
+  let {round,predictionOpen,predicted,predict,amounts,open,choose,crossing,children}:{predictionOpen:boolean;predicted?:{id:number;title:string};predict:(id:number)=>void;children:Snippet;round:RoundDto;crossing:boolean;amounts:Record<number,number>;open:boolean;choose:(id:number)=>void}=$props();
   const colors=["#9ae0ca","#ffae87","#ffce57","#bfb1fa","#cdea8c","#fda9c9","#99d3fa","#ff946a"];
   const max=$derived(Math.max(0,...round.toys.map(t=>t.points)));
   const running=$derived(round.state==="running" || crossing);
@@ -13,12 +13,14 @@
   const sprint=$derived(running && round.currentIteration>=round.iterationsCount-2);
   const travel=$derived(Math.min(1800,round.config.iterationMs*.97));
   let play=$state(false);
+  export function findingLeader(){return play && running && !crossing;}
   let answered=$state(-1);
   let correct=$state(0);
   let attempts=$state(0);
   let feedback=$state("");
   function tap(id:number,points:number){
     if(open){choose(id);return;}
+    if(!play && predictionOpen){predict(id);return;}
     if(!play||!running||crossing||answered===round.currentIteration||!max)return;
     answered=round.currentIteration;
     attempts++;
@@ -32,10 +34,10 @@
   {#each round.toys as toy,i (toy.id)}
     {@const mine=amounts[toy.id]}
     {@const position=lanePosition(round,toy,max,round.config.maxStepPerIteration)}
-    <button class="lane" class:lead={!lastStep && (running?toy.points===max && max>0:toy.isWin===true)} class:mine={!!mine} disabled={!open && !(play && running && !crossing && answered!==round.currentIteration && max)}
-      aria-label={"Дорожка "+toy.orderNumber+" · "+toy.title+" · "+toy.points+" очк."} onclick={()=>tap(toy.id,toy.points)}
+    <button class="lane" class:lead={!lastStep && (running?toy.points===max && max>0:toy.isWin===true)} class:mine={!!mine} class:predicted={predicted?.id===toy.id} disabled={!open && !(predictionOpen && !play) && !(play && running && !crossing && answered!==round.currentIteration && max)}
+      aria-label={(predictionOpen&&!play?"Личный прогноз · ":predicted?.id===toy.id?"Твой прогноз · ":"")+"Дорожка "+toy.orderNumber+" · "+toy.title+" · "+toy.points+" очк."} onclick={()=>tap(toy.id,toy.points)}
       style:--paint={colors[i%colors.length]}>
-      <span class="name"><b>{toy.orderNumber}</b>{toy.title}{#if mine}<small>Моя · {mine}</small>{/if}</span>
+      <span class="name"><b>{toy.orderNumber}</b>{toy.title}{#if mine}<small>Моя · {mine}</small>{:else if predicted?.id===toy.id}<small>Прогноз</small>{/if}</span>
       <span class="road">
         <span class="piece" style:--at={position+"%"}><span class="disc"><img class="toy-art" src={toy.imageUrl} alt=""/></span></span>
       </span>
@@ -51,8 +53,14 @@
       <span>{correct} / {attempts}</span>
       <button onclick={()=>play=false}>Стоп</button>
     {:else}
+      {#if predictionOpen}
+        <span class="prompt">Нажми на фишку<br/>Прогноз видишь только ты</span>
+      {:else if predicted}
+        <span class="prompt">Личный прогноз<br/>{predicted.title}</span>
+      {:else}
+        <span>На внимание · бесплатно</span>
+      {/if}
       <button onclick={()=>play=true}>Найди лидера</button>
-      <span>На внимание · бесплатно</span>
     {/if}
   {:else if round.state==="finished" && !crossing && attempts}
     <strong>Лидер найден верно {correct} из {attempts} раз</strong>
@@ -64,6 +72,10 @@
   .rail{display:flex;align-items:center;justify-content:space-around;gap:4px;height:36px;font-size:12px;font-weight:650;text-align:center;padding-top:4px}
   .rail button{font-weight:850;text-decoration:underline;height:100%}
   .rail span{font-size:11px}
+  .rail .prompt{font-size:11px;line-height:1.15;font-weight:750}
+  .lanes .lane.predicted{background:#ffdf83;box-shadow:inset 0 0 0 2px #193444}
+  .predicted small{font-weight:900;line-height:1.1}
+  .lane.predicted .piece{outline:2px solid #193444;outline-offset:2px;border-radius:50%}
   .lanes{--row:clamp(30px,min(6.2svh,(100svh - 310px)/var(--count)),56px);--size:min(38px,calc(var(--row) - 4px));border:2px solid #193444;border-radius:8px;overflow:hidden;background:#fffdf6;color:#193444}
   .lane{display:grid;grid-template-columns:30% 1fr 36px;align-items:center;width:100%;height:var(--row);text-align:left;border-left:4px solid var(--paint);position:relative}
   .lane+.lane{border-top:1px dashed #19344444}

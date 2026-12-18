@@ -13,11 +13,12 @@
   ensureAuth,
   fetchLegalStatus,
 
+  fetchMe,
   fetchTheme,
   fetchFeaturesActive,
   claimGift,
 } from "./lib/api.js";
-  import { applyCurrentTheme, DARK_THEME_UNLOCK_ROUNDS } from "./lib/themeClient.js";
+  import { applyCurrentTheme, DARK_THEME_UNLOCK_ROUNDS, isDarkThemeEnabled } from "./lib/themeClient.js";
   import type { Theme } from "@toys/shared";
   import TabBar from "./lib/components/TabBar.svelte";
   import {BookOpen} from "lucide-svelte";
@@ -31,7 +32,7 @@
   import Referrals from "./lib/pages/Referrals.svelte";
 
   let route: Route = $state(parseHash());
-  const snowy=$derived(winter && (route.page==="game" || (route.page==="game-detail" && route.slug==="olymp")));
+  const racing=$derived(route.page==="game" || route.page==="game-detail");
   let authState: "loading" | "ok" | "error" = $state("loading");
   let termsNeed = $state(false);
   let termsVersion = $state("1.0");
@@ -95,6 +96,9 @@
         const t = await fetchTheme();
         activeEventCode = t.activeEvent;
         // ивентовая тема поверх; иначе светлая база / тёмная награда (toggle в Профиле)
+        if (isDarkThemeEnabled() && (await fetchMe()).roundsPlayed < DARK_THEME_UNLOCK_ROUNDS) {
+          localStorage.removeItem("theme_dark");
+        }
         applyCurrentTheme(t.activeEvent ? t.theme : null);
       } catch {
         /* тема не критична */
@@ -151,7 +155,10 @@
   });
 </script>
 
-<main class="mx-auto flex min-h-dvh w-full max-w-md flex-col">
+<main class="mx-auto flex min-h-dvh w-full max-w-md flex-col" class:snowy={winter} class:racing>
+  {#if winter}
+    <div class="valley" aria-hidden="true"></div>
+  {/if}
   {#if authState === "loading"}
     <div class="flex flex-1 items-center justify-center">
       <div class="h-8 w-8 animate-spin rounded-full border-2 border-brand border-t-transparent" ></div>
@@ -195,18 +202,17 @@
         </div>
       </div>
     {:else}
+    {#if winter}
+      <div class="festoon" aria-hidden="true">
+        {#each ["#ff795f","#ffdb69","#7fe2d4","#fff9e0","#ff8c76","#ffdb69","#82d9d4","#fffcdb","#ff7966","#ffe372","#7ddbcc"] as color,i}
+          <i style:--paint={color} style:--sag={Math.sin(i*Math.PI/10)*10+"px"}></i>
+        {/each}
+      </div>
+    {/if}
     {#if route.page==="album"}
       <Album slug={route.slug}/>
     {:else}
-    <div class="flex-1 px-4 pt-4 pb-24" class:snowy>
-      {#if snowy}
-        <div class="valley" aria-hidden="true"></div>
-        <div class="festoon" aria-hidden="true">
-          {#each ["#ff795f","#ffdb69","#7fe2d4","#fff9e0","#ff8c76","#ffdb69","#82d9d4","#fffcdb","#ff7966","#ffe372","#7ddbcc"] as color,i}
-            <i style:--paint={color} style:--sag={Math.sin(i*Math.PI/10)*10+"px"}></i>
-          {/each}
-        </div>
-      {/if}
+    <div class="flex-1 px-4 pt-4 pb-24">
       <div class="brandline">
         <div class="masthead">Гонки фишек</div>
         <a class="bookmark" href={route.page==="game-detail"?"#/album/"+route.slug:"#/album"}><BookOpen size={16}/> Альбом</a>
@@ -260,13 +266,16 @@
 
 
 <style>
-  .snowy{isolation:isolate;color:#fffdf6;--color-text:#fffdf6;--color-text-dim:#d4edea;--color-brand:#93e5da;--color-surface:#17354c;--color-surface-raised:#25465c;--color-bg:#193444}
+  .snowy{isolation:isolate;color:#fffdf6}
+  .snowy:not(.racing) :global(:is(.club-sheet,.period,.bg-surface)){color:var(--color-text)}
+  .snowy:not(.racing) :global(.flex-1 > .club-note),.snowy :global(.album > p){background:#102942eb;color:#fffdf6;padding:10px 12px;border-radius:6px}
+  .snowy.racing{--color-text:#fffdf6;--color-text-dim:#d4edea;--color-brand:#93e5da;--color-surface:#17354c;--color-surface-raised:#25465c;--color-bg:#193444}
   .valley{position:fixed;inset:0;pointer-events:none;z-index:-1;background:url('/winter/valley.svg') center bottom / max(760px,115vh) auto repeat-x,linear-gradient(168deg,#102542 0%,#1d4c68 34%,#41979d 62%,#8cdadd)}
   .valley::before{content:"";position:absolute;inset:0;opacity:.5;background:url('/winter/flakes.svg') 0 0/230px 190px repeat;animation:driftSnow 24s linear infinite}
   @keyframes driftSnow{to{background-position:230px 380px}}
-  .snowy .masthead{font-size:13px;font-style:normal;letter-spacing:-.02em;color:#fffcf0;margin-bottom:12px}
-  .snowy .masthead::after{border-color:var(--color-primary);background:repeating-linear-gradient(90deg,#82d9d4 0 9px,transparent 9px 13px)}
-  .festoon{height:28px;display:flex;position:relative;justify-content:space-around;margin:-16px -16px 3px;pointer-events:none}
+  .snowy .brandline .masthead{font-size:13px;font-style:normal;letter-spacing:-.02em;color:#fffcf0;margin-bottom:12px}
+  .snowy .brandline .masthead::after{border-color:var(--color-primary);background:repeating-linear-gradient(90deg,#82d9d4 0 9px,transparent 9px 13px)}
+  .festoon{height:28px;display:flex;position:relative;justify-content:space-around;margin:0 0 -13px;pointer-events:none;flex:none}
   .festoon::before{position:absolute;content:"";inset:-15px -0px auto;width:100%;height:28px;border-bottom:3px solid #091e30;border-radius:50%}
   .festoon i{position:relative;top:calc(2px + var(--sag));width:10px;height:14px;border:2px solid #101e2c;border-radius:50% 50% 40% 40%;background:var(--paint);box-shadow:0 0 7px color-mix(in srgb,var(--paint) 50%,transparent);rotate:-17deg}
   .festoon i:nth-child(2n){rotate:16deg}

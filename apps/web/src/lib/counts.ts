@@ -8,3 +8,4 @@ function count(n: number, one: string, few: string, many: string) {
 export const caps = (n: number) => count(n, "кэпс", "кэпса", "кэпсов");
 export const points = (n: number) => count(n, "очко", "очка", "очков");
 export const cards = (n: number) => count(n, "новая карточка", "новые карточки", "новых карточек");
+export const races = (n: number) => count(n, "гонка", "гонки", "гонок");

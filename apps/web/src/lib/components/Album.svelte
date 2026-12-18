@@ -152,6 +152,7 @@
 <style>
   .album,dialog{--ink:#152e43;--paper:#fff6dd;color:var(--paper);font-weight:700}
   .album{min-height:100dvh;padding:14px 12px 24px;background:radial-gradient(#ffffff12 .8px,transparent 1px) 0 0/5px 5px,linear-gradient(116deg,#205364,#122942 75%)}
+  :global(.snowy) .album{background:transparent;min-height:0;flex:1}
   header,.title,.chapter,footer,.serial,.play,nav,nav button,header a,.progress,dl{display:flex;align-items:center;justify-content:space-between}
   header{font-size:13px}
   header a{gap:5px;min-height:36px}
