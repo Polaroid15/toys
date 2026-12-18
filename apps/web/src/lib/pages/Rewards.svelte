@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BadgeCheck, Check, Flame, Gift, Target } from "lucide-svelte";
   import { onMount } from "svelte";
   import { hapticLight } from "../telegram.js";
   import {
@@ -28,6 +29,7 @@
   let reviveBusy = $state(false);
   let reviveNote = $state("");
   let reviveDone = $state(false);
+  let failed = $state(false);
   let loading = $state(true);
 
   onMount(async () => {
@@ -35,22 +37,22 @@
       daily = await fetchDailyRewards();
       daily = daily.active ? daily : null;
     } catch {
-      daily = null;
+      failed = true;
     }
     try {
       surprise = await fetchSurpriseStatus();
     } catch {
-      surprise = null;
+      failed = true;
     }
     try {
       quest = await fetchQuestToday();
     } catch {
-      quest = null;
+      failed = true;
     }
     try {
       revive = await fetchStreakReviveStatus();
     } catch {
-      revive = null;
+      failed = true;
     }
     loading = false;
   });
@@ -64,7 +66,7 @@
       const d = await fetchDailyRewards();
       daily = d.active ? d : null;
     } catch {
-      daily = null;
+      failed = true;
     } finally {
       claiming = false;
     }
@@ -79,7 +81,7 @@
       surprise = surprise ? { ...surprise, claimedToday: true } : surprise;
       hapticLight();
     } catch {
-      surpriseWon = null;
+      failed = true;
     } finally {
       surpriseBusy = false;
     }
@@ -107,7 +109,7 @@
       const res = await reviveStreak();
       daily=await fetchDailyRewards().catch(()=>daily);
       reviveDone = true;
-      reviveNote = `Серия восстановлена · ${res.streak} 🔥`;
+      reviveNote = `Серия восстановлена · ${res.streak}`;
       hapticLight();
     } catch (err) {
       reviveNote = err instanceof Error ? err.message : "не вышло";
@@ -117,122 +119,78 @@
   }
 </script>
 
-<h1 class="mb-4 text-xl font-semibold">Награды</h1>
-
+<h1 class="club-title">Награды</h1>
 {#if loading}
-  <!-- skeleton той же высоты: экран не прыгает при загрузке -->
-  <div class="flex flex-col gap-3">
-    {#each [0, 1, 2, 3] as i (i)}
-      <div class="h-[76px] animate-pulse rounded-2xl bg-surface"></div>
-    {/each}
-  </div>
+  <p role="status">Проверяем награды…</p>
 {:else}
-  <div class="flex flex-col gap-3">
-    {#if revive?.needRevive && !reviveDone}
-      <!-- Мега-CTA: воскресение стрика — главный призыв этой страницы -->
-      <div class="juicy-cta mb-1 flex items-center gap-3 rounded-2xl p-4">
-        <div class="text-4xl">🔥</div>
-        <div class="flex-1">
-          <div class="text-base font-extrabold text-white drop-shadow">Верни серию — {revive.streak}🔥</div>
-          <div class="text-xs text-white/90">
-            {#if reviveNote}{reviveNote}{:else}Пропустил вчера — восстанови за {revive.cost} кэпса{/if}
+  {#if revive?.needRevive && !reviveDone}
+    <div class="club-sheet club-row">
+      <Flame/><span>Вернуть серию за {revive.cost} кэпс.<small>Дней подряд · {revive.streak}</small></span>
+      <button class="club-action" disabled={reviveBusy || revive.affordable === false} onclick={reviveNow}>
+        {reviveBusy ? "…" : revive.affordable === false ? "Мало кэпсов" : "Вернуть"}
+      </button>
+    </div>
+  {/if}
+  {#if reviveNote}<p role="status">{reviveNote}</p>{/if}
+  {#if daily}
+    {@const ladder=daily.ladder ?? []}
+    {@const day=Math.max(1,(daily.streak ?? 0)+(daily.claimedToday?0:1))}
+    {@const offset=ladder.length ? (day-1)%ladder.length : 0}
+    <section class="club-print">
+      <h2 class="club-strip">Серия входов · день {day}</h2>
+      <div class="stamps">
+        {#each ladder as amount,i}
+          {@const done=i<offset || (i===offset && daily.claimedToday)}
+          <div class:done class:today={i===offset} aria-label="День {day-offset+i}, +{amount}{done?', получено':''}">
+            {#if done}<Check size={20} strokeWidth={4}/>{:else}+{amount}{/if}
           </div>
+        {/each}
+      </div>
+      <div class="club-row">
+        {#if daily.claimedToday}
+          <BadgeCheck/><span>Сегодня получено<small>Завтра +{daily.nextAmount}</small></span>
+        {:else}
+          <span>Заходи каждый день подряд</span>
+          <button class="club-action" disabled={claiming} onclick={claimDaily}>{claiming?"Получаем…":"Забрать +"+daily.nextAmount}</button>
+        {/if}
+      </div>
+    </section>
+  {/if}
+  {#if quest?.flagOn || surprise?.surpriseOn}
+    <section class="club-sheet">
+      {#if quest?.flagOn}
+        <div class="club-row">
+          <Target/>
+          <span>Задание дня · +{quest.reward}
+            <small>{questNote || (quest.claimed ? "Награда получена" : "Гонки с твоей фишкой · "+quest.made+" из "+quest.goal)}</small>
+            <progress class="club-progress" aria-label="Прогресс задания" value={quest.made} max={quest.goal}></progress>
+          </span>
+          {#if quest.claimed}<BadgeCheck/>
+          {:else if quest.made < quest.goal}<a class="club-action" href="#/game">К гонкам</a>
+          {:else}<button class="club-action" disabled={questBusy} onclick={claimQuestNow}>{questBusy?"…":"Забрать +"+quest.reward}</button>{/if}
         </div>
-        <button
-          type="button"
-          class="rounded-full bg-white px-4 py-2.5 text-sm font-extrabold text-accent-strong shadow-lg
-            {reviveBusy || revive.affordable === false ? 'opacity-70' : ''}"
-          disabled={reviveBusy || revive.affordable === false}
-          onclick={reviveNow}
-        >
-          {reviveBusy ? "…" : revive.affordable === false ? "Мало кэпсов" : "Вернуть!"}
-        </button>
-      </div>
-    {/if}
-
-    {#if surprise?.surpriseOn}
-      <div class="flex items-center gap-3 rounded-2xl border border-white bg-surface p-3 shadow-card">
-        <div class="text-3xl">🎁</div>
-        <div class="flex-1">
-          <div class="text-sm font-bold">Сюрприз дня</div>
-          <div class="text-xs text-text-dim">
-            {#if surpriseWon !== null}
-              <span class="pop-reward inline-block font-bold text-accent">+{surpriseWon}!</span>
-            {:else if surprise.claimedToday}
-              Уже получен — приходи завтра
-            {:else}
-              Случайный бонус 1–3 кэпса, раз в сутки
-            {/if}
-          </div>
+      {/if}
+      {#if surprise?.surpriseOn}
+        <div class="club-row">
+          <Gift/><span>Сюрприз дня
+            <small>{surpriseWon!==null?"Получено +"+surpriseWon:surprise.claimedToday?"Следующий сюрприз завтра":"От 1 до 3 кэпсов раз в день"}</small>
+          </span>
+          {#if surprise.claimedToday}<BadgeCheck/>
+          {:else}<button class="club-action" disabled={surpriseBusy} onclick={claimSurpriseNow}>{surpriseBusy?"…":"Открыть"}</button>{/if}
         </div>
-        <button
-          type="button"
-          class="juicy-cta rounded-full px-4 py-2.5 text-sm font-extrabold text-white shadow-cta
-            {surprise.claimedToday || surpriseWon !== null || surpriseBusy ? 'opacity-50 saturate-50' : ''}"
-          disabled={surpriseBusy || surprise.claimedToday || surpriseWon !== null}
-          onclick={claimSurpriseNow}
-        >
-          {surpriseBusy ? "…" : surprise.claimedToday || surpriseWon !== null ? "Завтра" : "Открыть"}
-        </button>
-      </div>
-    {/if}
-
-    {#if quest?.flagOn}
-      <div class="flex items-center gap-3 rounded-2xl border border-white bg-surface p-3 shadow-card">
-        <div class="text-3xl">🎯</div>
-        <div class="flex-1">
-          <div class="text-sm font-bold">Квест дня</div>
-          <div class="text-xs text-text-dim">
-            {#if quest.claimed}
-              Забрано — приходи завтра
-            {:else if questNote}
-              {questNote}
-            {:else}
-              Поддержи игрушку в {quest.goal} разных гонках → +{quest.reward} ({quest.made}/{quest.goal})
-            {/if}
-          </div>
-        </div>
-        <button
-          type="button"
-          class="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-bg
-            {quest.claimed || quest.made < quest.goal || questBusy ? 'opacity-40' : 'active:bg-brand-strong'}"
-          disabled={questBusy || quest.claimed || quest.made < quest.goal}
-          onclick={claimQuestNow}
-        >
-          {questBusy ? "…" : quest.claimed ? "Готово" : `+${quest.reward}`}
-        </button>
-      </div>
-    {/if}
-
-    {#if daily}
-      <div class="flex items-center justify-between rounded-2xl border border-brand/40 bg-brand/10 p-3">
-        <div>
-          <div class="text-sm font-semibold text-brand">Награда за вход · день {(daily.streak ?? 0) + 1}</div>
-          <div class="text-xs text-text-dim">
-            {daily.claimedToday ? `Завтра: +${daily.nextAmount}` : `Сегодня: +${daily.nextAmount}`}
-          </div>
-        </div>
-        <button
-          type="button"
-          class="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-bg active:bg-brand-strong {daily.claimedToday ? 'opacity-40' : ''}"
-          disabled={daily.claimedToday || claiming}
-          onclick={claimDaily}
-        >
-          {claiming ? "…" : daily.claimedToday ? "Забрано" : `+${daily.nextAmount}`}
-        </button>
-      </div>
-    {/if}
-
-    {#if !surprise?.surpriseOn && !quest?.flagOn && !daily}
-      <div class="rounded-2xl border border-surface-raised bg-surface p-8 text-center text-sm text-text-dim">
-        Награды появятся — загляни позже
-      </div>
-    {/if}
-  </div>
+      {/if}
+    </section>
+  {:else if !daily && !failed && !revive?.needRevive}
+    <p>Пока нет доступных наград. Загляни позже.</p>
+  {/if}
+  {#if failed}<p role="alert">Не удалось обновить часть наград. Открой раздел ещё раз.</p>{/if}
 {/if}
+<p class="club-note mt-5">Кэпсы — бесплатная игровая валюта Toys. Это не Telegram Stars. Кэпсы нельзя купить или вывести. Игра для лиц 18+. <a class="underline" href="/legal/terms-ru.md" target="_blank" rel="noreferrer">Соглашение</a></p>
 
-<div class="mt-6 rounded-xl border border-surface-raised bg-surface p-3 text-[11px] leading-snug text-text-dim">
-  Кэпсы — игровая валюта Toys. Выдаются бесплатно, не являются Telegram Stars,
-  не покупаются и не выводятся. Игра для лиц 18+.
-  <a class="text-brand underline" href="/legal/terms-ru.md" target="_blank" rel="noreferrer">Соглашение</a>
-</div>
+<style>
+  .stamps{display:grid;grid-template-columns:repeat(auto-fit,minmax(30px,1fr));gap:5px;padding:20px 10px;background:var(--color-primary);border-bottom:2px dashed}
+  .stamps div{display:grid;place-items:center;min-height:44px;background:#fffdf6;border:1px dashed;border-radius:4px;font-weight:850;font-size:14px}
+  .stamps .today{background:#ffcf56;border:2px solid;transform:rotate(-6deg);box-shadow:0 3px}
+  .stamps .done{background:var(--ink);color:#fffdf6;box-shadow:none}
+  progress{margin-top:6px}
+</style>

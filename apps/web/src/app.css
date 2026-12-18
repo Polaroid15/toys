@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "@fontsource-variable/onest";
 @import "@fontsource-variable/unbounded";
+@import "./lib/club.css";
 
 @theme {
   /* Pantone 2027 Aqua Splash 14-4812 (бренд) + живые игровые акценты */

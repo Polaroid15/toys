@@ -1,10 +1,14 @@
 <script lang="ts">
+  import coins from "@phosphor-icons/core/assets/duotone/coins-duotone.svg?raw";
+  import { ArrowUpRight } from "lucide-svelte";
   import { onMount } from "svelte";
 
   import { claimAlphaStars, fetchAlphaStatus, type AlphaStatus } from "../api.js";
 
 
   let alpha = $state<AlphaStatus | null>(null);
+  let loading = $state(true);
+  let failed = $state(false);
   let claiming = $state(false);
   let claimedNote = $state("");
 
@@ -12,7 +16,9 @@
     try {
       alpha = await fetchAlphaStatus();
     } catch {
-      alpha = null;
+      failed = true;
+    } finally {
+      loading = false;
     }
   });
 
@@ -32,33 +38,39 @@
 
 </script>
 
-<h1 class="mb-4 text-xl font-semibold">Магазин</h1>
-
-{#if alpha?.faucetOn}
-  <div class="mb-4 rounded-2xl border border-sunny/60 bg-sunny/10 p-4">
-    <div class="text-sm font-semibold">Альфа-версия · кэпсы нарисованные</div>
-    <div class="mt-0.5 text-[11px] leading-snug text-text-dim">
-      Кэпсы — игровая валюта Toys. Не являются Telegram Stars, не покупаются и не выводятся.
+<h1 class="club-title">Магазин</h1>
+<section class="club-print">
+  <div class="awning" aria-hidden="true"></div>
+  <div class="window">
+    <div class="coin" aria-hidden="true">{@html coins}</div>
+    <div><h2>Киоск кэпсов</h2>
+      {#if alpha}<p>На счету <b>{alpha.balance}</b></p>{:else}<p>Бесплатная альфа</p>{/if}
     </div>
-    <div class="mt-0.5 text-xs text-text-dim">
-      {#if alpha.claimedToday}
-        Сегодня уже получено — приходи завтра.
-      {:else if alpha.balance >= alpha.threshold}
-        Кэпсов хватает — играй! Кран выручает, когда баланс падает ниже {alpha.threshold}.
-      {:else}
-        Баланс ниже {alpha.threshold} — поддержим до {alpha.topUpTo} кэпсов. Раз в сутки.
-      {/if}
-    </div>
-    <button
-      type="button"
-      class="mt-2 w-full rounded-full bg-sunny py-2.5 text-sm font-bold text-text active:opacity-90
-        {alpha.claimedToday || alpha.balance >= alpha.threshold ? 'opacity-50' : ''}"
-      disabled={claiming || alpha.claimedToday || alpha.balance >= alpha.threshold}
-      onclick={claimStars}
-    >
-      {claiming ? "Секунду…" : claimedNote || `Получить до ${alpha.topUpTo} кэпсов`}
-    </button>
   </div>
-{/if}
+  <div class="p-4 text-sm">
+    {#if loading}<p role="status">Проверяем баланс…</p>
+    {:else if failed}<p role="alert">Не удалось проверить баланс. Открой магазин ещё раз.</p>
+    {:else if alpha?.faucetOn}
+      <p>Если на счету меньше {alpha.threshold} кэпсов, можно бесплатно пополнить баланс до {alpha.topUpTo} один раз в сутки.</p>
+      {#if claimedNote}<p class="mt-2 font-bold" role="status">{claimedNote}</p>{/if}
+      {#if alpha.claimedToday}<p class="mt-2">Сегодня уже получено. Загляни завтра.</p>{/if}
+    {:else}<p>Пополнение пока недоступно.</p>{/if}
+    {#if alpha?.faucetOn && !alpha.claimedToday && alpha.balance<alpha.threshold}
+      <button class="club-action mt-4 w-full" disabled={claiming} onclick={claimStars}>
+        {claiming?"Получаем…":"Получить +"+(alpha.topUpTo-alpha.balance)}
+      </button>
+    {:else}
+      <a class="club-action mt-4" href="#/game">Выбрать трассу <ArrowUpRight size={18}/></a>
+    {/if}
+  </div>
+</section>
+<p class="club-note">В альфе покупки отключены. Кэпсы — игровая валюта Toys. Это не Telegram Stars. Кэпсы нельзя купить или вывести. Смотреть гонки можно с любым балансом.</p>
 
-<p class="text-sm text-text-dim">В бесплатной альфе покупки отключены. Смотреть гонки можно с любым балансом.</p>
+<style>
+  .awning{height:40px;background:repeating-linear-gradient(100deg,#ff886d 0 24px,#fffdf6 24px 48px);border-bottom:3px solid;box-shadow:0 6px #19344440;position:relative}
+  .window{background:radial-gradient(#19344433 1px, transparent 1px) 0 0/5px 5px,var(--color-primary);padding:26px 8px;display:flex;align-items:center;justify-content:center;gap:14px;border-bottom:6px double}
+  .coin{background:#ffcf56;width:clamp(64px,21vw,84px);padding:8px;border:3px solid;border-radius:50%;box-shadow:0 5px;transform:rotate(-12deg)}
+  h2{font:900 clamp(16px,5vw,21px) var(--font-display);letter-spacing:-.05em}
+  .window p{margin-top:5px;font-weight:650}
+  b{background:var(--ink);color:#fffdf6;padding:2px 6px;font-variant-numeric:tabular-nums}
+</style>

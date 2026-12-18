@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { Trophy } from "lucide-svelte";
+  import trophy from "@phosphor-icons/core/assets/duotone/trophy-duotone.svg?raw";
+  const periods = [["all","Всё время"],["day","Сегодня"]] as const;
+  let request=0;
   import { fetchLeaderboard } from "../api.js";
   import type { LeaderboardResponse } from "@toys/shared";
 
@@ -10,14 +12,16 @@
   let loading = $state(false);
 
   async function load(p: "day" | "all") {
+    const id=++request;
     loading = true;
     error = "";
     try {
-      board = await fetchLeaderboard(p);
+      const result = await fetchLeaderboard(p);
+      if(id===request) board=result;
     } catch (err) {
-      error = err instanceof Error ? err.message : "failed";
+      if(id===request) error = err instanceof Error ? err.message : "failed";
     } finally {
-      loading = false;
+      if(id===request) loading = false;
     }
   }
 
@@ -26,70 +30,65 @@
   const MEDALS: Record<number, string> = { 1: "I", 2: "II", 3: "III" };
 </script>
 
-<h1 class="mb-2 text-xl font-semibold">Лидерборд</h1>
-<div class="mb-3 flex gap-2">
-  {#each [["all", "Всё время"], ["day", "Сегодня"]] as [key, label] (key)}
-    <button
-      type="button"
-      class="rounded-full px-3 py-1 text-xs {period === key ? 'bg-brand text-bg font-semibold' : 'bg-surface-raised text-text-dim'}"
-      onclick={() => {
-        period = key as "day" | "all";
-        void load(period);
-      }}
-    >
-      {label}
-    </button>
+<h1 class="club-title">Топ гонщиков</h1>
+<div class="period">
+  {#each periods as [key,label]}
+    <button aria-pressed={period===key} onclick={()=>{period=key;void load(key)}}>{label}</button>
   {/each}
-  <span class="ml-auto self-center text-xs text-text-dim">порог {board?.minPoints ?? 200} очков</span>
 </div>
-
 {#if error}
-  <p class="text-sm text-red-400">{error}</p>
-{:else if !board}
-  <div class="h-64 animate-pulse rounded-2xl bg-surface"></div>
-{:else if board.entries.length === 0}
-  <div class="flex flex-col items-center gap-3 rounded-2xl border border-surface-raised bg-surface p-8 text-center">
-    <Trophy size={40} strokeWidth={1.25} class="text-brand" />
-    <p class="text-sm text-text-dim">
-      Никто ещё не набрал {board.minPoints} очков.<br />
-      Сделай первый прогноз — и стань первым!
-    </p>
-  </div>
+  <p role="alert">Не удалось загрузить таблицу.</p>
+  <button class="club-action" onclick={()=>load(period)}>Повторить</button>
+{:else if loading || !board}
+  <p role="status">Загружаем результаты…</p>
 {:else}
-  {#if !board.me.onBoard}
-    <div class="mb-3 rounded-2xl border border-surface-raised bg-surface p-4">
-      <div class="mb-2 flex items-center justify-between text-xs text-text-dim">
-        <span>У тебя {board.me.totalPoints} очков</span>
-        <span>{board.minPoints - board.me.totalPoints} до таблицы</span>
-      </div>
-      <div class="h-1.5 overflow-hidden rounded-full bg-surface-raised">
-        <div
-          class="h-full rounded-full bg-brand"
-          style="width: {Math.min(100, (board.me.totalPoints / board.minPoints) * 100)}%"
-        ></div>
+  <section class="club-print">
+    <div class="score">
+      <div class="cup" aria-hidden="true">{@html trophy}</div>
+      <div>
+        <strong>{board.me.onBoard ? "Место "+board.me.rank : "Твои очки"}</strong>
+        <p>{board.me.totalPoints}{#if !board.me.onBoard}<span> / {board.minPoints}</span>{/if}</p>
       </div>
     </div>
+    {#if !board.me.onBoard}
+      <progress class="club-progress" aria-label="Очки для попадания в топ" max={board.minPoints} value={board.me.totalPoints}></progress>
+    {/if}
+    <p class="px-3 py-2 text-sm font-bold">Для попадания в топ нужно набрать {board.minPoints} очков</p>
+  </section>
+  {#if !board.entries.length}
+    <p class="text-center mb-3">Пока никто не прошёл в топ.</p>
+    <a class="club-action" href="#/game">Выбрать трассу</a>
   {:else}
-    <div class="mb-3 rounded-2xl border border-brand/30 bg-brand/10 p-3 text-center text-sm">
-      Вы на <span class="font-bold text-brand">{board.me.rank}</span> месте · {board.me.totalPoints} очков
-    </div>
+    <table class="club-sheet">
+      <thead><tr><th>Место</th><th>Гонщик</th><th>Очки</th></tr></thead>
+      <tbody>
+        {#each board.entries as entry (entry.customerId)}
+          <tr class:mine={entry.customerId===board.me.customerId}>
+            <td><b data-rank={entry.rank}>{MEDALS[entry.rank] ?? entry.rank}</b></td>
+            <td>{entry.username || "Игрок"}</td><td>{entry.totalPoints}</td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
   {/if}
-
-  <div class="flex flex-col gap-1.5">
-    {#each board.entries as entry (entry.customerId)}
-      <div
-        class="flex items-center gap-3 rounded-xl border border-surface-raised bg-surface px-3 py-2.5
-          {entry.customerId === board.me.customerId ? '!border-brand/50' : ''}"
-      >
-        <span
-          class="flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold
-            {entry.rank === 1 ? 'bg-sunny text-text' : entry.rank === 2 ? 'bg-brand-soft text-brand-strong' : entry.rank === 3 ? 'bg-accent/20 text-accent-strong' : 'bg-surface-raised text-text-dim'}"
-        >
-          {entry.rank <= 3 ? MEDALS[entry.rank] : entry.rank}
-        </span>
-        <span class="flex-1 truncate text-sm">{entry.username ?? "Игрок"}</span>
-        <span class="text-sm font-semibold">{entry.totalPoints}</span>
-      </div>
-    {/each}
-  </div>
 {/if}
+
+<style>
+  .period{display:flex;margin-bottom:16px;border:2px solid var(--ink);border-radius:8px;overflow:hidden;background:var(--color-surface)}
+  button{flex:1;min-height:44px;font-weight:650}
+  .score{display:flex;align-items:center;gap:16px;background:var(--ink);color:#fffdf6;padding:14px 18px}
+  .cup{width:72px;color:#ffcf56;transform:rotate(-10deg)}
+  .score p{font:850 24px var(--font-display)}
+  .score span{font-size:16px;color:var(--color-primary)}
+  table{width:100%;border-collapse:separate;border-spacing:0;overflow:hidden;font-size:14px;text-align:left;font-weight:700;font-variant-numeric:tabular-nums}
+  th,td{padding:9px 6px;overflow-wrap:anywhere}
+  th{font-size:12px;background:var(--ink);color:#fffdf6}
+  tr+tr td{border-top:1px dashed}
+  tr>:first-child{width:60px;text-align:center}
+  tr>:last-child{text-align:right;padding-right:14px}
+  .mine{background:var(--color-primary);color:var(--ink)}
+  b{display:inline-grid;place-items:center;min-width:30px;height:30px;border-radius:50%}
+  b:is([data-rank="1"],[data-rank="2"],[data-rank="3"]){background:#ffcf56;color:var(--ink);border:2px solid;box-shadow:0 2px}
+  b[data-rank="2"]{background:#dce7e7}
+  b[data-rank="3"]{background:#ffaa79}
+</style>

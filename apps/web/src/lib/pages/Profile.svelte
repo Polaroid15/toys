@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { Gift, UserRound } from "lucide-svelte";
-  import { fetchMe, setReminders, updateUsername, ApiError } from "../api.js";
+  import wheel from "@phosphor-icons/core/assets/duotone/steering-wheel-duotone.svg?raw";
+  import { Bell, ChevronRight, LockKeyhole, Moon, Pencil, UsersRound } from "lucide-svelte";
+  import { fetchMe, setReminders, updateUsername } from "../api.js";
   import { DARK_THEME_UNLOCK_ROUNDS, isDarkThemeEnabled, setDarkThemeEnabled } from "../themeClient.js";
   import { navigate } from "../router.js";
   import { hapticLight } from "../telegram.js";
@@ -14,6 +15,9 @@
   let darkOn = $state(false);
   let roundsPlayed = $state(0);
   let name = $state("");
+  let editing = $state(false);
+  let pending = $state(false);
+  let reminderError = $state(false);
   let saving = $state(false);
   let message = $state("");
   let error = $state("");
@@ -39,12 +43,16 @@
   }
 
   async function toggleReminders() {
+    pending=true;
+    reminderError=false;
     const next = !remindersOn;
     try {
       await setReminders(next);
       remindersOn = next;
     } catch {
-      remindersOn = !next;
+      reminderError=true;
+    } finally {
+      pending=false;
     }
   }
 
@@ -57,6 +65,7 @@
     try {
       await updateUsername(name.trim());
       me = { ...me, username: name.trim() };
+      editing=false;
       message = "Сохранено";
       setTimeout(() => (message = ""), 2000);
     } catch (err) {
@@ -68,93 +77,58 @@
 </script>
 
 {#if error}
-  <p class="text-sm text-red-400">{error}</p>
+  <p role="alert">Не удалось загрузить профиль. Открой его ещё раз.</p>
 {:else if !me}
-  <div class="h-40 animate-pulse rounded-2xl bg-surface"></div>
+  <p role="status">Загружаем профиль…</p>
 {:else}
-  <div class="flex flex-col gap-3">
-    <div class="flex items-center gap-3 rounded-2xl border border-surface-raised bg-surface p-4">
-      <div class="flex h-12 w-12 items-center justify-center rounded-full bg-brand/15 text-brand">
-        <UserRound size={24} strokeWidth={1.5} />
-      </div>
-      <div>
-        <div class="font-medium">{me.username ?? "Игрок"}</div>
-        <div class="text-xs text-text-dim">
-          {me.totalPoints} очков · {me.roundsPlayed} раундов · лучший приз {me.bestPrize}
-        </div>
-      </div>
+  <section class="club-print">
+    <h1 class="club-strip">Лицензия гонщика</h1>
+    <div class="driver">
+      <div class="wheel" aria-hidden="true">{@html wheel}</div>
+      <strong>{me.username || "Игрок"}</strong>
+      <button class="club-action" aria-label="Изменить имя" aria-expanded={editing}
+        onclick={()=>{editing=!editing; name=me?.username ?? "";message=""}}><Pencil size={18}/></button>
     </div>
-
-    <div class="rounded-2xl border border-surface-raised bg-surface p-4">
-      <label class="flex flex-col gap-1.5">
-        <span class="text-xs text-text-dim">Имя — любое, меняй когда хочешь</span>
-        <input
-          class="bg-transparent outline-none placeholder:text-text-dim"
-          placeholder="Как тебя звать?"
-          bind:value={name}
-          maxlength={32}
-        />
-      </label>
-      <button
-        type="button"
-        onclick={save}
-        disabled={saving || name.trim().length < 2}
-        class="mt-3 w-full rounded-full bg-brand py-2.5 text-sm font-semibold text-bg
-          {saving || name.trim().length < 2 ? 'opacity-40' : 'active:bg-brand-strong'}"
-      >
-        {message || "Сохранить"}
-      </button>
-    </div>
-
-    <div class="flex flex-col gap-3">
-      <button
-        type="button"
-        class="flex w-full items-center justify-between rounded-2xl border border-surface-raised bg-surface p-4"
-        onclick={() => navigate("/profile/referrals")}
-      >
-        <span class="text-sm">Рефералы</span>
-        <Gift size={16} strokeWidth={1.5} class="text-brand" />
-      </button>
-
-      <div class="flex w-full items-center justify-between rounded-2xl border border-surface-raised bg-surface p-4 {darkUnlocked ? '' : 'opacity-60'}">
-      <div>
-        <div class="text-sm">🌙 Тёмная тема {darkUnlocked ? "" : `· откроется после 10 раундов (${Math.min(roundsPlayed, 10)}/10)`}</div>
-        <div class="text-xs text-text-dim">{darkUnlocked ? "Награда за упорство — стиль ночной гонки" : "Продолжай играть — и ночной стиль твой"}</div>
-      </div>
-      {#if darkUnlocked}
-        <button
-          type="button"
-          class="relative h-6 w-11 shrink-0 rounded-full transition-colors {darkOn ? 'bg-brand' : 'bg-surface-raised'}"
-          onclick={() => toggleDark(!darkOn)}
-          aria-label="Тёмная тема"
-        >
-          <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all {darkOn ? 'left-[22px]' : 'left-0.5'}"></span>
-        </button>
-      {:else}
-        <span class="text-sm text-text-dim">🔒</span>
-      {/if}
-    </div>
-
-    <div class="flex w-full items-center justify-between rounded-2xl border border-surface-raised bg-surface p-4">
-        <div>
-          <div class="text-sm">Напоминания</div>
-          <div class="text-xs text-text-dim">Стрик под угрозой, квесты, сюрпризы</div>
-        </div>
-        <button
-          type="button"
-          class="relative h-6 w-11 shrink-0 rounded-full transition-colors {remindersOn ? 'bg-brand' : 'bg-surface-raised'}"
-          onclick={toggleReminders}
-          aria-label="Напоминания"
-        >
-          <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all {remindersOn ? 'left-[22px]' : 'left-0.5'}"></span>
-        </button>
-      </div>
-    </div>
-
-    <div class="rounded-xl border border-surface-raised bg-surface p-3 text-[11px] leading-snug text-text-dim">
-      Кэпсы — игровая валюта Toys. Выдаются бесплатно, не являются Telegram Stars,
-      не покупаются и не выводятся. Игра для лиц 18+.
-      <a class="text-brand underline" href="/legal/terms-ru.md" target="_blank" rel="noreferrer">Соглашение</a>
-    </div>
+    {#if editing}
+      <form class="flex gap-2 p-3" onsubmit={event=>{event.preventDefault();void save()}}>
+        <input aria-label="Имя гонщика" class="min-w-0 flex-1 border-2 rounded-md p-2" bind:value={name} maxlength={32} placeholder="Имя гонщика"/>
+        <button class="club-action" disabled={saving || name.trim().length<2}>Сохранить</button>
+      </form>
+    {/if}
+    {#if message}<p class="px-3 pb-2" role="status">{message}</p>{/if}
+    <dl>
+      <div><dt>Гонки</dt><dd>{me.roundsPlayed}</dd></div>
+      <div><dt>Очки</dt><dd>{me.totalPoints}</dd></div>
+      <div><dt>Лучший приз</dt><dd>{me.bestPrize}</dd></div>
+    </dl>
+  </section>
+  <div class="club-sheet">
+    <button class="club-row" onclick={()=>navigate("/profile/referrals")}>
+      <UsersRound/><span>Пригласить друзей</span><ChevronRight/>
+    </button>
+    <button class="club-row" role="switch" aria-checked={darkOn} disabled={!darkUnlocked} onclick={()=>toggleDark(!darkOn)}>
+      <Moon/><span>Тёмная тема
+        {#if !darkUnlocked}<small>Сыграно {roundsPlayed} из {DARK_THEME_UNLOCK_ROUNDS} гонок для открытия</small>{/if}
+      </span>
+      {#if darkUnlocked}<i></i>{:else}<LockKeyhole size={20}/>{/if}
+    </button>
+    <button class="club-row" role="switch" aria-checked={remindersOn} disabled={pending} onclick={toggleReminders}>
+      <Bell/><span>Напоминания<small>О серии, заданиях и сюрпризах</small></span><i></i>
+    </button>
   </div>
+  {#if reminderError}<p role="alert">Не удалось изменить напоминания. Попробуй ещё раз.</p>{/if}
+  <p class="club-note">Кэпсы — бесплатная игровая валюта Toys. Это не Telegram Stars. Кэпсы нельзя купить или вывести. Игра для лиц 18+. <a class="underline" href="/legal/terms-ru.md" target="_blank" rel="noreferrer">Соглашение</a></p>
 {/if}
+
+<style>
+  .driver{display:flex;align-items:center;gap:14px;padding:18px 12px;background:radial-gradient(#19344424 1px,transparent 1px) 0 0/5px 5px,var(--color-primary)}
+  .wheel{width:64px;flex:none;padding:4px;background:#fffdf6;border:2px solid;border-radius:50%;box-shadow:0 3px;transform:rotate(-18deg)}
+  strong{flex:1;overflow-wrap:anywhere;font:850 18px/1.2 var(--font-display);letter-spacing:-.04em}
+  dl{display:grid;grid-template-columns:repeat(3,1fr);padding:14px 0;border-top:2px solid;text-align:center}
+  dl div+div{border-left:1px dashed}
+  dt{font-size:12px;font-weight:650}
+  dd{font:800 17px var(--font-display);overflow-wrap:anywhere}
+  i{display:flex;width:44px;background:#bccdd2;padding:2px;border:2px solid var(--ink);border-radius:20px}
+  i::before{content:"";width:18px;height:18px;border-radius:50%;background:var(--ink)}
+  [aria-checked=true] i{background:var(--color-primary);justify-content:flex-end}
+</style>

@@ -1,8 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { Gift, Share2, UserPlus } from "lucide-svelte";
+  import { ArrowLeft, Share2 } from "lucide-svelte";
   import { fetchReferrals, type ReferralsInfo } from "../api.js";
-  import { navigate } from "../router.js";
 
   let info = $state<ReferralsInfo | null>(null);
   let error = $state("");
@@ -17,54 +16,45 @@
 
   async function share() {
     if (!info?.code) return;
-    const url = `https://t.me/share/url?url=${encodeURIComponent(window.location.href)}&text=${encodeURIComponent(`Играй с мной в Toys! Мой код: ${info.code}`)}`;
-    window.open(url, "_blank");
+    const url = `https://t.me/share/url?url=${encodeURIComponent(window.location.origin + window.location.pathname + "#/game")}&text=${encodeURIComponent(`Играй со мной в Toys! Мой код: ${info.code}`)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
   }
 </script>
 
-<div class="mb-3 flex items-center justify-between">
-  <button type="button" class="text-sm text-text-dim" onclick={() => navigate("/profile")}>← Профиль</button>
-</div>
-
-<h1 class="mb-4 text-xl font-semibold">Рефералы</h1>
-
+<a href="#/profile" class="inline-flex min-h-11 items-center gap-2 font-bold"><ArrowLeft size={18}/> Профиль</a>
+<h1 class="club-title">Пригласить друзей</h1>
 {#if error}
-  <p class="text-sm text-red-400">{error}</p>
+  <p role="alert">Не удалось загрузить приглашения. Открой раздел ещё раз.</p>
 {:else if !info}
-  <div class="h-40 animate-pulse rounded-2xl bg-surface"></div>
+  <p role="status">Загружаем приглашения…</p>
 {:else}
-  <div class="mb-4 flex flex-col items-center gap-2 rounded-2xl border border-brand/40 bg-brand/10 p-5 text-center">
-    <UserPlus size={32} strokeWidth={1.25} class="text-brand" />
-    <div class="text-sm text-text-dim">Твой код приглашения</div>
-    <div class="font-mono text-2xl font-bold tracking-widest text-brand">{info.code ?? "—"}</div>
-    <button
-      type="button"
-      class="mt-1 flex items-center gap-2 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-bg active:bg-brand-strong"
-      onclick={share}
-    >
-      <Share2 size={16} strokeWidth={1.5} />
-      Поделиться
-    </button>
-    <p class="mt-1 text-xs text-text-dim">+{info.bonus} кэпсов, когда друг сделает первый прогноз</p>
-  </div>
-
-  <h2 class="mb-2 text-sm font-medium">Приглашённые ({info.invited.length})</h2>
+  <section class="club-print">
+    <h2 class="club-strip">Твой код приглашения</h2>
+    {#if info.code}
+      <strong>{info.code}</strong>
+      <div class="p-4">
+        <p class="mb-3 text-sm">Бонус за первый выбор друга в гонке · +{info.bonus} кэпс.</p>
+        <button class="club-action w-full" onclick={share}><Share2 size={18}/>Поделиться в Telegram</button>
+      </div>
+    {:else}
+      <p class="p-4">Код пока недоступен.</p>
+    {/if}
+  </section>
+  <h2 class="mb-3 font-bold">Приглашённые · {info.invited.length}</h2>
   {#if info.invited.length === 0}
-    <div class="rounded-2xl border border-surface-raised bg-surface p-6 text-center text-sm text-text-dim">
-      Пока никого. Поделись кодом — и получай кэпсы вместе с друзьями.
-    </div>
+    <p class="club-note">Здесь появятся друзья, которые присоединились по коду.</p>
   {:else}
-    <div class="flex flex-col gap-1.5">
-      {#each info.invited as inv (inv.username ?? "?")}
-        <div class="flex items-center justify-between rounded-xl border border-surface-raised bg-surface px-3 py-2 text-sm">
+    <ul class="club-sheet">
+      {#each info.invited as inv}
+        <li class="club-row">
           <span>{inv.username ?? "Игрок"}</span>
-          {#if inv.firstGameDone}
-            <span class="text-xs text-brand">активирован +{info.bonus}★</span>
-          {:else}
-            <span class="text-xs text-text-dim">ещё не начал</span>
-          {/if}
-        </div>
+          <small>{inv.firstGameDone?"Участвует":"Ждём первую гонку"}</small>
+        </li>
       {/each}
-    </div>
+    </ul>
   {/if}
 {/if}
+
+<style>
+  strong{display:block;text-align:center;padding:24px 12px;font:800 22px var(--font-display);letter-spacing:.08em;background:var(--color-primary);border-bottom:2px dashed;overflow-wrap:anywhere;user-select:all}
+</style>
